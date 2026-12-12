@@ -13,14 +13,11 @@
     </style>
   </defs>
 
-  
   <rect width="1100" height="600" fill="#ffffff" rx="6" />
 
-  
   <text x="560" y="42" class="title">SymFEA — Module Dependency Diagram</text>
   <text x="560" y="65" class="subtitle">Imports flow downward (higher modules import lower modules)</text>
 
-  
   <text x="140" y="166" class="level-label">TOP LEVEL</text>
   <text x="140" y="182" class="level-label">(Main)</text>
 
@@ -30,43 +27,32 @@
   <text x="140" y="491" class="level-label">BOTTOM LEVEL</text>
   <text x="140" y="507" class="level-label">(Foundation)</text>
 
-  
-  
+  <!-- SymFEA_main.py imports -->
   <path d="M 460 173 H 260 V 302" class="connector" />
-  
   <path d="M 530 201 V 232 H 367 V 467" class="connector" />
-  
   <path d="M 555 201 V 252 H 480 V 302" class="connector" />
-  
   <path d="M 592 201 V 467" class="connector" />
-  
   <path d="M 630 201 V 252 H 730 V 302" class="connector" />
-  
   <path d="M 660 173 H 972 V 302" class="connector" />
 
-  
-  
+  <!-- symbolic_solver.py -> elements.py -->
   <path d="M 260 361 V 418 H 335 V 467" class="connector" />
-  
-  <path d="M 305 361 V 400 H 535 V 467" class="connector" />
 
-  
+  <!-- numerical_solver.py -> elements.py -->
   <path d="M 415 361 V 467" class="connector" />
-  
-  <path d="M 560 361 V 467" class="connector" />
 
-  
+  <!-- post_processor_functions.py -> elements.py & function_builder.py -->
   <path d="M 675 361 V 384 H 450 V 467" class="connector" />
-  
   <path d="M 735 361 V 418 H 645 V 467" class="connector" />
 
-  
+  <!-- elements.py -> function_builder.py -->
+  <path d="M 480 498 H 507" class="connector" />
+
   <g>
     <rect x="460" y="145" width="200" height="56" class="box" />
     <text x="560" y="173" class="box-text">SymFEA_main.py</text>
   </g>
 
-  
   <g>
     <rect x="170" y="305" width="180" height="56" class="box" />
     <text x="260" y="333" class="box-text">symbolic_solver.py</text>
@@ -84,7 +70,6 @@
     <text x="972.5" y="333" class="box-text">dialog_helpers.py</text>
   </g>
 
-  
   <g>
     <rect x="300" y="470" width="180" height="56" class="box" />
     <text x="390" y="498" class="box-text">elements.py</text>
