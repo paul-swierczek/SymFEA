@@ -4,7 +4,7 @@ import sympy as sp
 
 # ======================================== 
 # Klasa konwersji dystrybucji obciążenia
-# ======================================== EDYTOR OBCIĄŻEŃ + SOLVERY
+# ======================================== EDYTOR OBCIĄŻEŃ
 class FormulateDistribution:
     """
     Klasa tworząca wielomiany beziera lub piecewise w sympy / numpy
@@ -154,6 +154,187 @@ class FormulateDistribution:
         base_ax = sp.simplify(self.B_Ax * Base_distribution)
         base_norm = sp.simplify(self.B_Norm * Base_distribution)
         return base_ax, base_norm
+
+
+
+# ======================================== 
+# Klasa konwersji dystrybucji obciążenia
+# ======================================== SOLVERY
+class FormulateDistributionElSym:
+    """
+    Zoptymalizowana klasa dla solvera symbolicznego zwracająca bezwymiarowe
+    wyrażenie SymPy lub listę odcinków (expr, t_start, t_end) w funkcji xi_e.
+    """
+
+    __slots__ = (
+        "type",
+        "points",
+        "num_of_points",
+        "sympy_local",
+        "_dim_subs",
+        "xi_e",
+    )
+
+    XI_E = sp.Symbol("xi_e", real=True)
+
+    def __init__(
+        self,
+        load_data: dict,
+        sym_dict: dict | None = None,
+        sympy_local: dict | None = None,
+        xi_e: sp.Symbol | None = None,
+    ):
+        self.type: str = load_data["type"]
+        self.points: list[dict] = load_data["points"]
+        self.num_of_points: int = load_data.get("n_points", len(self.points))
+        self.sympy_local: dict | None = sympy_local
+        self.xi_e: sp.Symbol = self.XI_E if xi_e is None else xi_e
+        self._dim_subs: dict = sym_dict.get("dimensionless", {}) if sym_dict else {}
+
+    def _parse(self, val) -> sp.Expr:
+        """Szybka konwersja na dokładne wyrażenie SymPy z podstawieniem .subs()."""
+        if isinstance(val, sp.Basic):
+            expr = val
+        elif isinstance(val, int):
+            return sp.Integer(val)
+        elif isinstance(val, float):
+            return sp.Rational(str(val))
+        else:
+            expr = sp.sympify(val, locals=self.sympy_local, rational=True)
+
+        return expr.subs(self._dim_subs) if self._dim_subs else expr
+
+    @staticmethod
+    def _is_zero(expr: sp.Expr) -> bool:
+        if expr == 0:
+            return True
+        if isinstance(expr, (sp.Integer, sp.Rational)):
+            return False
+        return sp.cancel(expr) == 0
+
+    @classmethod
+    def _expr_equal(cls, a: sp.Expr, b: sp.Expr) -> bool:
+        if a == b:
+            return True
+        if isinstance(a, (sp.Integer, sp.Rational)) and isinstance(
+            b, (sp.Integer, sp.Rational)
+        ):
+            return False
+        return cls._is_zero(a - b)
+
+    def _build_piecewise_segments(self) -> list[tuple[sp.Expr, sp.Expr, sp.Expr]]:
+        xi_e = self.xi_e
+        parsed = [
+            (self._parse(p["t"]), self._parse(p["val"]))
+            for p in self.points
+        ]
+
+        if all(not t.free_symbols for t, _ in parsed):
+            parsed.sort(key=lambda item: float(item[0]))
+
+        raw_segments: list[list[sp.Expr]] = []  # [A, B, t_start, t_end]
+
+        for i in range(len(parsed) - 1):
+            t_1, f_1 = parsed[i]
+            t_2, f_2 = parsed[i + 1]
+            dt = t_2 - t_1
+
+            if self._is_zero(dt):
+                continue
+
+            A = (f_2 - f_1) / dt
+            B = f_1 - A * t_1
+
+            if not isinstance(A, (sp.Integer, sp.Rational)):
+                A = sp.cancel(A)
+            if not isinstance(B, (sp.Integer, sp.Rational)):
+                B = sp.cancel(B)
+
+            if (
+                raw_segments
+                and self._expr_equal(A, raw_segments[-1][0])
+                and self._expr_equal(B, raw_segments[-1][1])
+            ):
+                raw_segments[-1][3] = t_2
+            else:
+                raw_segments.append([A, B, t_1, t_2])
+
+        return [
+            (A * xi_e + B, t_start, t_end)
+            for A, B, t_start, t_end in raw_segments
+        ]
+
+    def _build_bezier_expr(self) -> sp.Expr:
+        xi_e = self.xi_e
+        n = self.num_of_points - 1
+        ctrl_vals = [
+            self._parse(p["val"]) for p in self.points[: self.num_of_points]
+        ]
+
+        terms = []
+        for k in range(n + 1):
+            coeff = sp.Integer(0)
+            for i in range(k + 1):
+                sign = -1 if (k - i) & 1 else 1
+                coeff += (sign * math.comb(k, i)) * ctrl_vals[i]
+            coeff *= math.comb(n, k)
+
+            if not self._is_zero(coeff):
+                terms.append(coeff if k == 0 else coeff * xi_e**k)
+
+        return sp.Add(*terms) if terms else sp.Integer(0)
+
+    def SymPy_segments(self, skip_zero: bool = True) -> list[tuple[sp.Expr, sp.Expr, sp.Expr]]:
+        """
+        Zwraca listę krotek (expr, t_start, t_end) do bezpośredniego całkowania
+        odcinkowego bez narzutu sp.Piecewise.
+        """
+        if self.type == "piecewise_linear":
+            segments = self._build_piecewise_segments()
+            if skip_zero:
+                return [
+                    seg for seg in segments if not self._is_zero(seg[0])
+                ]
+            return segments
+
+        if self.type == "polynomial_bezier":
+            expr = self._build_bezier_expr()
+            if skip_zero and self._is_zero(expr):
+                return []
+            return [(expr, sp.Integer(0), sp.Integer(1))]
+
+        raise ValueError(f"Nieobsługiwany typ rozkładu: {self.type}")
+
+    def SymPy_dimensionless(self) -> sp.Expr:
+        """
+        Zwraca bezwymiarowe wyrażenie SymPy rozkładu w funkcji xi_e.
+        """
+        xi_e = self.xi_e
+
+        if self.type == "piecewise_linear":
+            segments = self._build_piecewise_segments()
+            if not segments:
+                return sp.Integer(0)
+
+            last_idx = len(segments) - 1
+            pw_args = []
+            for idx, (expr, t_start, t_end) in enumerate(segments):
+                cond = (
+                    (t_start <= xi_e) & (xi_e <= t_end)
+                    if idx == last_idx
+                    else (t_start <= xi_e) & (xi_e < t_end)
+                )
+                pw_args.append((expr, cond))
+
+            pw_args.append((sp.Integer(0), True))
+            return sp.Piecewise(*pw_args)
+
+        if self.type == "polynomial_bezier":
+            return self._build_bezier_expr()
+
+        raise ValueError(f"Nieobsługiwany typ rozkładu: {self.type}")
+
+
 
 
 # ======================================== 
