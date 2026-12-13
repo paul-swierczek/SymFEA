@@ -35,7 +35,21 @@ file_directory = os.path.dirname(__file__)
 icon_path = os.path.join(file_directory, r"assets/images/Logo_main_icon.ico")
 images_path = os.path.join(file_directory, r"assets/images")
 # Słownik konfiguracji ignorowania symboli sympy:
-sympy_LOCAL = {"I": sp.Symbol("I"), "E": sp.Symbol("E"), "S": sp.Symbol("S"), "Beta": sp.Symbol("Beta"), "beta": sp.Symbol("beta"), "Q": sp.Symbol("Q")}
+sympy_LOCAL = {
+    "I": sp.Symbol("I"),          # moment bezwładności (zamiast jednostki urojonej i)
+    "E": sp.Symbol("E"),          # moduł Younga (zamiast liczby Eulera e)
+    "S": sp.Symbol("S"),          # pole przekroju (zamiast singletonów sympy.S)
+    "Q": sp.Symbol("Q"),          # obciążenie ciągłe / siła (zamiast AssumptionKeys)
+    "N": sp.Symbol("N"),          # siła normalna (zamiast funkcji ewaluacji N())
+    "O": sp.Symbol("O"),          # notacja dużego O (zamiast sympy.O)
+    "C": sp.Symbol("C"),          # stała / sztywność
+    "Beta": sp.Symbol("Beta"),    # funkcja specjalna Beta Eulera
+    "beta": sp.Symbol("beta"),    # kąt / współczynnik (zamiast funkcji Beta)
+    "gamma": sp.Symbol("gamma"),  # ciężar właściwy / kąt (zamiast funkcji Gamma)
+    "Gamma": sp.Symbol("Gamma"),  # funkcja specjalna Gamma Eulera
+    "zeta": sp.Symbol("zeta"),    # współrzędna / tłumienie (zamiast funkcji dzeta Riemanna)
+}
+
 DialogTools = ToolsGUI()
 
 # ====================
@@ -2512,7 +2526,7 @@ class ElementLoadManager(QDialog):
         if list:
             local_widget.addItems(list)
             try:
-                current_txt = current_text() if callable else current_text
+                current_txt = current_text() if callable(current_text) else current_text
                 local_widget.setCurrentText(current_txt)
             except Exception:
                 pass
@@ -3078,6 +3092,8 @@ class RegionLoadManager(QDialog):
             self.current_angle_line = get_name(lambda: copy.deepcopy(self.LoadsCore.region_loads[self.dict_id]["load_data"]["angle"]))
             self.current_x_fac_line = get_name(lambda: copy.deepcopy(self.LoadsCore.region_loads[self.dict_id]["load_data"]["x_factor"]))
             self.current_z_fac_line = get_name(lambda: copy.deepcopy(self.LoadsCore.region_loads[self.dict_id]["load_data"]["z_factor"]))
+            self.current_direction = self.convert_names(source="direction",
+                                                        name=get_name(lambda: copy.deepcopy(self.LoadsCore.region_loads[self.dict_id]["load_data"]["direction"])))
             self.elements_id_list = get_name(lambda: copy.deepcopy(self.LoadsCore.region_loads[self.dict_id]["range"]))
             self.polygon_points = get_name(lambda: copy.deepcopy(self.LoadsCore.region_loads[self.dict_id]["points"]))
             self.polygon_points_float = get_name(lambda: copy.deepcopy(self.LoadsCore.region_loads[self.dict_id]["points_float"]))
@@ -3734,7 +3750,7 @@ class RegionLoadManager(QDialog):
                         else:
                             display_list[-1] = f"{display_list[-1]}, {in_id}"
 
-                    dialog = ListReportLog(self, self, title = "Note - Overlapping Element IDs", 
+                    dialog = ListReportLog(self, self.canvas, title = "Note - Overlapping Element IDs", 
                                             label_text = "Some IDs were already present in the element set:", 
                                             minimum_width = 300, minimum_height = 200, 
                                             display_list = display_list)
@@ -3761,7 +3777,7 @@ class RegionLoadManager(QDialog):
                         else:
                             display_list[-1] = f"{display_list[-1]}, {in_id}"
 
-                    dialog = ListReportLog(self, self, title = "Note - Element IDs Not Present", 
+                    dialog = ListReportLog(self, self.canvas, title = "Note - Element IDs Not Present", 
                                                     label_text = "Some IDs are not present in the element set:", 
                                                     minimum_width = 300, minimum_height = 200, 
                                                     display_list = display_list)
@@ -3861,11 +3877,15 @@ class RegionLoadManager(QDialog):
         # tworzenie listy elementów wewnątrz polygonu:
         enclosed_elements = []
         self.element_theta = {}
+        self.element_vectors = {}
         for e_id in self.canvas.elements.keys():
-            x_1, z_1, x_2, z_2, L, theta, no_node_flag = self.canvas.get_element_vector(e_id, MessageBox=False, log=False, angle_only=False)
+            x_1, z_1, x_2, z_2, L, theta, no_node_flag = self.canvas.get_element_vector(
+                e_id, MessageBox=False, log=False, angle_only=False
+            )
             if checker.is_segment_strictly_inside(x_1, z_1, x_2, z_2):
                 enclosed_elements.append(int(e_id))
                 self.element_theta[e_id] = theta
+                self.element_vectors[e_id] = (x_2 - x_1, z_2 - z_1)
 
         self.polygon_points = new_pt_dict
         self.polygon_points_float = new_pt_dict_float
@@ -4024,11 +4044,12 @@ class RegionLoadManager(QDialog):
             return error_log
 
         # jeżeli jest to tryb edycji należy usunąć wszystkie regionalne obciążenia elementów powiązane z region load:
-        if self.dialog_mode == "edit":
-            for e_id in self.LoadsCore.region_loads[self.dict_id]["range"]:
-                old_load_id = f"{e_id}_{self.dict_id}"
-                if old_load_id in self.LoadsCore.element_loads:
-                    del self.LoadsCore.element_loads[old_load_id]
+        def clear_old_element_loads():
+            if self.dialog_mode == "edit":
+                for e_id in self.LoadsCore.region_loads[self.dict_id]["range"]:
+                    old_load_id = f"{e_id}_{self.dict_id}"
+                    if old_load_id in self.LoadsCore.element_loads:
+                        del self.LoadsCore.element_loads[old_load_id]
         
         if delete:
             reply = QMessageBox.information(self,
@@ -4038,6 +4059,7 @@ class RegionLoadManager(QDialog):
                                             QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel,
                                             QMessageBox.StandardButton.Cancel)
             if reply == QMessageBox.StandardButton.Ok:
+                clear_old_element_loads()
                 del self.LoadsCore.region_loads[self.dict_id]
                 # czyszczenie z canvas:
                 self.canvas.remove_visualOBJ(self.LoadsCore.drawn_loadOBJ["region"][self.dict_id])
@@ -4073,12 +4095,6 @@ class RegionLoadManager(QDialog):
         if self.current_method == "inherit_load":
             # pobranie ID obciążenia:
             load_id = self.convert_names(source = "element_load", name = self.RefElBox.currentText())
-            # sprawdzamy czy nie zmieniono obciążenia referencyjnego, jeśli tak to trzeba uporzątkować "stare" obciążenie:
-            if self.dialog_mode == "edit" and self.LoadsCore.region_loads[self.dict_id].get("reference_load"):
-                old_ref_load = self.LoadsCore.region_loads[self.dict_id]["reference_load"]
-                if old_ref_load != load_id:
-                    self.LoadsCore.element_loads[old_ref_load]["origin"] = False
-                    self.LoadsCore.draw_element_load(obj_id = old_ref_load, draw = True)
 
             # upewniam się, że jest w słowniku:
             if load_id not in self.LoadsCore.element_loads:
@@ -4100,7 +4116,15 @@ class RegionLoadManager(QDialog):
                 QMessageBox.critical(self, "Error Parsing Region Data",
                                     f"Could not unpack load ID '{load_id}'.\nError log:\n{e}")
                 return False
-
+          
+            # sprawdzamy czy nie zmieniono obciążenia referencyjnego, jeśli tak to trzeba uporzątkować "stare" obciążenie:
+            if self.dialog_mode == "edit" and self.LoadsCore.region_loads[self.dict_id].get("reference_load"):
+                old_ref_load = self.LoadsCore.region_loads[self.dict_id]["reference_load"]
+                if old_ref_load != load_id:
+                    self.LoadsCore.element_loads[old_ref_load]["origin"] = False
+                    self.LoadsCore.draw_element_load(obj_id = old_ref_load, draw = True)
+            
+            clear_old_element_loads()
             # zapisywanie obciążeń elementów:
             for e_id in self.elements_id_list:
                 element_load_key = f"{e_id}_{region_name}"
@@ -4197,7 +4221,6 @@ class RegionLoadManager(QDialog):
                 if not flag:
                     error_log.append(f"Could not convert projection factor value to float: '{self.Projection_factor_line.text()}'.")
                 elif not 0 <= p_factor <= 1:
-                    self.Projection_factor_line = QLineEdit()
                     self.Projection_factor_line.setStyleSheet("background-color: red; color: white")
                     error_log.append(f"Projection factor must be between 0 and 1 (got {p_factor}).")
                 else:
@@ -4213,21 +4236,28 @@ class RegionLoadManager(QDialog):
                                        minimum_height = 200, minimum_width = 350, display_list = error_log)
                 dialog.exec()
                 return False
+
+            clear_old_element_loads()
+            
             # Zwalidowano, należy wyznaczyć factory dla każdego elementu:
             is_symbolic = (self.MainWindow.data_type == "symbolic")
 
             # Jednorazowe utworzenie kalkulatora (i klasy rozkładu) dla wszystkich elementów
             calculator = ElementLoadFactorCalculator( projection_func = self.projection_func,
                                                     projection_factor = self.projection_factor,
-                                                    is_symbolic = is_symbolic)
+                                                    is_symbolic = is_symbolic,
+                                                    sympy_local = sympy_LOCAL)
 
             for e_id in self.elements_id_list:
                 theta = self.element_theta[e_id]
-                ax_factor, norm_factor = calculator.compute_for_element(theta = theta,
-                                                                        x_factor_float = x_factor,
-                                                                        z_factor_float = z_factor,
-                                                                        x_fac_line = self.current_x_fac_line,
-                                                                        z_fac_line = self.current_z_fac_line)
+                dx, dz = self.element_vectors[e_id]
+                ax_factor, norm_factor = calculator.compute_for_element(theta=theta,
+                                                                        x_factor_float=x_factor,
+                                                                        z_factor_float=z_factor,
+                                                                        x_fac_line=self.current_x_fac_line,
+                                                                        z_fac_line=self.current_z_fac_line,
+                                                                        dx=dx,
+                                                                        dz=dz)
                 
                 self.LoadsCore.element_loads[f"{e_id}_{region_name}"] = {"origin": region_name,
                                                                          "load_data": { "axial_factor": ax_factor,
@@ -4239,10 +4269,11 @@ class RegionLoadManager(QDialog):
 
             # zapisanie obciążenia regionalnego:
             self.LoadsCore.region_loads[region_name] = {"method": self.current_method,
-                                                        "load_data": {"intensity": self.current_intensity_line,
+                                                        "load_data": {"direction": self.convert_names(source="direction", name=self.current_direction),
+                                                                      "intensity": self.current_intensity_line,
                                                                       "angle": self.current_angle_line,
                                                                       "angle_rad": global_angle_rad,
-                                                                      "x_factor": self.current_z_fac_line,
+                                                                      "x_factor": self.current_x_fac_line,
                                                                       "z_factor": self.current_z_fac_line},
                                                         "points": self.polygon_points,
                                                         "points_float": self.polygon_points_float,
@@ -4268,7 +4299,7 @@ class RegionLoadManager(QDialog):
     # zapis zmian
     def save_changes(self, delete = False):
         if not self.validate_save_input(delete = delete):
-            return
+            return False
 
         if delete:
             self.dialog_mode = "add"
@@ -4293,7 +4324,7 @@ class RegionLoadManager(QDialog):
             # usinięcie wizualne selekcji:
             self.LoadsCore.draw_load_selection(cancel = True)
             
-            return
+            return True
         
         if self.dialog_mode == "add":
             self.dialog_mode = "edit"
@@ -4309,12 +4340,11 @@ class RegionLoadManager(QDialog):
         # refreshowanie GUI i list:
         self.Refresh_GUI(upper = True, down = True)
         self.LoadsCore.generate_load_lists(r_load = True)
-        return        
+        return True      
 
     def save_close(self):
-        self.save_changes()
-        self.close_dialog()
-        return
+        if self.save_changes():
+            self.close_dialog()
 
     def close_dialog(self):
         self.erase_polygon()
@@ -4610,7 +4640,7 @@ class LoadsVisualOBJ_editor(QDialog):
                                                    "region": {}}
                 DialogTools.clearLayout(self.main_v_lt)
                 self.Make_GUI()
-                self.draw_loads()
+                self.LoadsCore.draw_load_mesh()
         elif dialog.return_val == "single":
             default_params = self.LoadsCore.get_default_visual_dict()
             for param_name, param_dict in self.active_params.items():
@@ -7117,9 +7147,9 @@ class NewNodeDialog(QDialog):
         # Konwersja tekstu combobox na wartość liczbową:
         def convert_text_to_constraint(c_text):
             if c_text == "free":
-                return True
-            elif c_text == "fixed":
                 return False
+            elif c_text == "fixed":
+                return True
             else:
                 return "???"
         # Fallback do pobrania koordynatów
@@ -7432,18 +7462,18 @@ class EditNodeDialog(QDialog):
     # Funkcje konwertujące oznaczenia uwiązań:
     def convert_constraint_to_text(self, constraint):
         val_str = str(constraint).strip().lower()
-        if constraint is True or val_str == "true":
+        if constraint is False or val_str == "false":
             return "free"
-        elif constraint is False or val_str == "false":
+        elif constraint is True or val_str == "true":
             return "fixed"
         else:
             return "???"
 
     def convert_text_to_constraint(self, c_text):
         if c_text == "free":
-            return True
-        elif c_text == "fixed":
             return False
+        elif c_text == "fixed":
+            return True
         else:
             return "???"
 
@@ -11230,7 +11260,7 @@ class MeshCanvas(FigureCanvas):
         # Słownik podpór w zależności od uwiązania:
         self.support_type = {
             'Free' : {
-                "constraint": {"UX": True, "UZ": True, "RY": True}, 
+                "constraint": {"UX": False, "UZ": False, "RY": False}, 
                 "function" : self.draw_node_mark,
                 "v_params": {
                     "marker_shape" : 'o',
@@ -11241,7 +11271,7 @@ class MeshCanvas(FigureCanvas):
                     }
                 },
             'fix_rot' : {
-                "constraint": {"UX": True, "UZ": True, "RY": False}, 
+                "constraint": {"UX": False, "UZ": False, "RY": True}, 
                 "function" : self.draw_node_fix_rot,
                 "v_params": {
                     "marker_shape" : 's',
@@ -11252,7 +11282,7 @@ class MeshCanvas(FigureCanvas):
                     }
                 },
             'pinned_support' : {
-                "constraint": {"UX": False, "UZ": False, "RY": True},
+                "constraint": {"UX": True, "UZ": True, "RY": False},
                 "function" : self.draw_pinned_support,
                 "v_params" : {
                     "rotation_angle" : 0,
@@ -11269,7 +11299,7 @@ class MeshCanvas(FigureCanvas):
                     }
                 },
             'roller_support_fixX' : {
-                "constraint": {"UX": False, "UZ": True, "RY": True},
+                "constraint": {"UX": True, "UZ": False, "RY": False},
                 "function" : self.draw_roller_support,
                 "v_params" : {
                     "rotation_angle" : 90,
@@ -11287,7 +11317,7 @@ class MeshCanvas(FigureCanvas):
                     }
                 },
             'roller_support_fixZ' : {
-                "constraint": {"UX": True, "UZ": False, "RY": True},
+                "constraint": {"UX": False, "UZ": True, "RY": False},
                 "function" : self.draw_roller_support,
                 "v_params" : {
                     "rotation_angle" : 0,
@@ -11305,7 +11335,7 @@ class MeshCanvas(FigureCanvas):
                     }
                 },
             'FIXED_support' : {
-                "constraint": {"UX": False, "UZ": False, "RY": False},
+                "constraint": {"UX": True, "UZ": True, "RY": True},
                 "function" : self.draw_FIXED_support,
                 "v_params" : {
                     "rotation_angle" : 0,
@@ -11322,7 +11352,7 @@ class MeshCanvas(FigureCanvas):
                     }
                 },
             'rollerFIX_support_fixX' : {
-                "constraint": {"UX": False, "UZ": True, "RY": False}, 
+                "constraint": {"UX": True, "UZ": False, "RY": True}, 
                 "function" : self.draw_rollerFIX_support,
                 "v_params" : {
                     "rotation_angle" : 90,
@@ -11340,7 +11370,7 @@ class MeshCanvas(FigureCanvas):
                     }
                 },
             'rollerFIX_support_fixZ' : {
-                "constraint": {"UX": True, "UZ": False, "RY": False},
+                "constraint": {"UX": False, "UZ": True, "RY": True},
                 "function" : self.draw_rollerFIX_support,
                 "v_params" : {
                     "rotation_angle" : 0,
