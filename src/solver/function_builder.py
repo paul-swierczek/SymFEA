@@ -578,12 +578,14 @@ class ElementLoadFactorCalculator:
         projection_func: str,
         projection_factor: float,
         is_symbolic: bool,
-        eps: float = 1e-9
+        eps: float = 1e-9,
+        sympy_local: dict = {},
     ):
         self.projection_factor = float(projection_factor)
         self.is_symbolic = is_symbolic
         self.eps = eps
         self.distribution = self._create_distribution(projection_func)
+        self.locals = sympy_local
 
     def _create_distribution(self, projection_func: str):
         p_start = [0.0, 1.0]
@@ -642,7 +644,9 @@ class ElementLoadFactorCalculator:
         x_factor_float: float,
         z_factor_float: float,
         x_fac_line,
-        z_fac_line
+        z_fac_line,
+        dx=None,
+        dz=None
     ) -> tuple:
         """
         Zwraca (ax_factor, norm_factor) jako:
@@ -676,16 +680,15 @@ class ElementLoadFactorCalculator:
             return ax_factor, norm_factor
 
         # --- TRYB SYMBOLICZNY ---
-        angle_rad = self._to_clean_sympy_angle(theta)
-        cos_sym = sp.cos(angle_rad)
-        sin_sym = sp.sin(angle_rad)
+        cos_sym, sin_sym = self._to_clean_sympy_trig(theta, dx=dx, dz=dz)
 
         proj_x_sym = self._to_clean_sympy_factor(proj_x)
         proj_z_sym = self._to_clean_sympy_factor(proj_z)
 
+
         # x_fac_line i z_fac_line mają już własny znak (np. "-1/2"), więc nie negujemy ich ponownie
-        qx_sym = sp.Integer(0) if abs(x_factor_float) <= self.eps else sp.sympify(x_fac_line)
-        qz_sym = sp.Integer(0) if abs(z_factor_float) <= self.eps else sp.sympify(z_fac_line)
+        qx_sym = sp.Integer(0) if abs(x_factor_float) <= self.eps else sp.sympify(x_fac_line, locals = self.locals)
+        qz_sym = sp.Integer(0) if abs(z_factor_float) <= self.eps else sp.sympify(z_fac_line, locals = self.locals)
 
         qx_eff_sym = qx_sym * proj_x_sym
         qz_eff_sym = qz_sym * proj_z_sym
@@ -694,6 +697,24 @@ class ElementLoadFactorCalculator:
         norm_expr = sp.simplify(-qx_eff_sym * sin_sym + qz_eff_sym * cos_sym)
 
         return str(ax_expr), str(norm_expr)
+
+    def _to_clean_sympy_trig(self, theta: float, dx=None, dz=None):
+        """
+        Wyznacza dokładne (cos, sin) z wektora (dx, dz).
+        Jeśli dx lub dz nie zostały podane, wraca do starej konwersji kąta.
+        """
+        print("TRIG CALLED:", "dx=", dx, "dz=", dz)
+        if dx is not None and dz is not None:
+            dx_sym = sp.Rational(str(round(dx, 9))) if isinstance(dx, float) else sp.sympify(dx)
+            dz_sym = sp.Rational(str(round(dz, 9))) if isinstance(dz, float) else sp.sympify(dz)
+            L_sym = sp.sqrt(dx_sym**2 + dz_sym**2)
+            if L_sym != 0:
+                return sp.simplify(dx_sym / L_sym), sp.simplify(dz_sym / L_sym)
+
+        print("FALLBACK TO ANGLE!", theta)
+        angle_rad = self._to_clean_sympy_angle(theta)
+        return sp.cos(angle_rad), sp.sin(angle_rad)
+
 
 class PolygonArrowHatcher:
     def __init__(self, polygon_points: dict[str, list[float]]):

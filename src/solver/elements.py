@@ -286,13 +286,13 @@ class El_Spring_2DSym:
     """
 
     def __init__(self, el_dict: dict, sym_dict: dict,
-                el_length: str | float | int, theta: float, local_dict: dict | None = None,) -> None:
+                el_length: str | float | int, theta: sp.Expr, local_dict: dict | None = None,) -> None:
         self.local_dict = local_dict or {}
         self.el_dict = el_dict
         self.sym_dict = sym_dict
 
         # Rozpoznaje wielokrotność pi z tolerancją numeryczną i zwraca dokładne np. pi/4
-        self.theta = sp.nsimplify(theta, [sp.pi], tolerance=1e-10)
+        self.theta = theta
         self.l = sp_parse_param(el_length, self.local_dict).subs(self.sym_dict.get("length", {}))
         self.k = sp_parse_param(self.el_dict["element"]["stiffness"], self.local_dict).subs(
             self.sym_dict.get("stiffness", {})
@@ -492,14 +492,14 @@ class El_2N4DOF_TrussSym:
     """
 
     def __init__(self, el_dict: dict, sym_dict: dict,
-                el_length: str | float | int, theta: float, local_dict: dict | None = None,) -> None:
+                el_length: str | float | int, theta: sp.Expr, local_dict: dict | None = None,) -> None:
         
         self.local_dict = local_dict or {}
         self.el_dict = el_dict
         self.sym_dict = sym_dict
 
         # Rozpoznaje wielokrotność pi z tolerancją numeryczną i zwraca dokładne np. pi/4
-        self.theta = sp.nsimplify(theta, [sp.pi], tolerance=1e-10)
+        self.theta = theta
         self.l = sp_parse_param(el_length, self.local_dict).subs(self.sym_dict.get("length", {}))
         self.E = sp_parse_param(self.el_dict["material"]["youngs_modulus"], self.local_dict).subs(self.sym_dict.get("pressure", {}))
         self.A = sp_parse_param(self.el_dict["cross_section"]["area"], self.local_dict).subs(self.sym_dict.get("area", {}))
@@ -1603,14 +1603,14 @@ class El_2N6DOF_EBSym:
     """
 
     def __init__(self, el_dict: dict, sym_dict: dict,
-                el_length: str | float | int, theta: float, local_dict: dict | None = None,) -> None:
+                el_length: str | float | int, theta: sp.Expr, local_dict: dict | None = None,) -> None:
         
         self.local_dict = local_dict or {}
         self.el_dict = el_dict
         self.sym_dict = sym_dict
 
         # Rozpoznaje wielokrotność pi z tolerancją numeryczną i zwraca dokładne np. pi/4
-        self.theta = sp.nsimplify(theta, [sp.pi], tolerance=1e-10)
+        self.theta = theta
         self.l = sp_parse_param(el_length, self.local_dict).subs(self.sym_dict.get("length", {}))
         self.E = sp_parse_param(self.el_dict["material"]["youngs_modulus"], self.local_dict).subs(self.sym_dict.get("pressure", {}))
         self.A = sp_parse_param(self.el_dict["cross_section"]["area"], self.local_dict).subs(self.sym_dict.get("area", {}))
@@ -1952,14 +1952,14 @@ class El_2N8DOF_EB_QSym:
     """
 
     def __init__(self, el_dict: dict, sym_dict: dict,
-                el_length: str | float | int, theta: float, local_dict: dict | None = None,) -> None:
+                el_length: str | float | int, theta: sp.Expr, local_dict: dict | None = None,) -> None:
         
         self.local_dict = local_dict or {}
         self.el_dict = el_dict
         self.sym_dict = sym_dict
 
         # Rozpoznaje wielokrotność pi z tolerancją numeryczną i zwraca dokładne np. pi/4
-        self.theta = sp.nsimplify(theta, [sp.pi], tolerance=1e-10)
+        self.theta = theta
         self.l = sp_parse_param(el_length, self.local_dict).subs(self.sym_dict.get("length", {}))
         self.E = sp_parse_param(self.el_dict["material"]["youngs_modulus"], self.local_dict).subs(self.sym_dict.get("pressure", {}))
         self.A = sp_parse_param(self.el_dict["cross_section"]["area"], self.local_dict).subs(self.sym_dict.get("area", {}))
@@ -2327,7 +2327,7 @@ class El_2N6DOF_T_FISym:
     """
 
     def __init__(self, el_dict: dict, sym_dict: dict,
-                el_length: str | float | int, theta: float, local_dict: dict | None = None,
+                el_length: str | float | int, theta: sp.Expr, local_dict: dict | None = None,
                 overwrite_kirchhoff: str | bool = False) -> None:
         
         self.local_dict = local_dict or {}
@@ -2335,7 +2335,7 @@ class El_2N6DOF_T_FISym:
         self.sym_dict = sym_dict
 
         # Rozpoznaje wielokrotność pi z tolerancją numeryczną i zwraca dokładne np. pi/4
-        self.theta = sp.nsimplify(theta, [sp.pi], tolerance=1e-10)
+        self.theta = theta
         self.l = sp_parse_param(el_length, self.local_dict).subs(self.sym_dict.get("length", {}))
         self.E = sp_parse_param(self.el_dict["material"]["youngs_modulus"], self.local_dict).subs(self.sym_dict.get("pressure", {}))
         self.A = sp_parse_param(self.el_dict["cross_section"]["area"], self.local_dict).subs(self.sym_dict.get("area", {}))
@@ -2650,7 +2650,7 @@ class El_2N6DOF_T_RISym:
     """
 
     def __init__(self, el_dict: dict, sym_dict: dict,
-                el_length: str | float | int, theta: float, local_dict: dict | None = None,
+                el_length: str | float | int, theta: sp.Expr, local_dict: dict | None = None,
                 overwrite_kirchhoff: str | bool = False) -> None:
         
         self.local_dict = local_dict or {}
@@ -2658,7 +2658,7 @@ class El_2N6DOF_T_RISym:
         self.sym_dict = sym_dict
 
         # Rozpoznaje wielokrotność pi z tolerancją numeryczną i zwraca dokładne np. pi/4
-        self.theta = sp.nsimplify(theta, [sp.pi], tolerance=1e-10)
+        self.theta = theta
         self.l = sp_parse_param(el_length, self.local_dict).subs(self.sym_dict.get("length", {}))
         self.E = sp_parse_param(self.el_dict["material"]["youngs_modulus"], self.local_dict).subs(self.sym_dict.get("pressure", {}))
         self.A = sp_parse_param(self.el_dict["cross_section"]["area"], self.local_dict).subs(self.sym_dict.get("area", {}))
@@ -2974,7 +2974,7 @@ class El_2N6DOF_T_EXSym:
     """
 
     def __init__(self, el_dict: dict, sym_dict: dict,
-                el_length: str | float | int, theta: float, local_dict: dict | None = None,
+                el_length: str | float | int, theta: sp.Expr, local_dict: dict | None = None,
                 overwrite_kirchhoff: str | bool = False,
                 overwrite_shear_param: str | bool = False) -> None:
         
@@ -2983,7 +2983,7 @@ class El_2N6DOF_T_EXSym:
         self.sym_dict = sym_dict
 
         # Rozpoznaje wielokrotność pi z tolerancją numeryczną i zwraca dokładne np. pi/4
-        self.theta = sp.nsimplify(theta, [sp.pi], tolerance=1e-10)
+        self.theta = theta
         self.l = sp_parse_param(el_length, self.local_dict).subs(self.sym_dict.get("length", {}))
         self.E = sp_parse_param(self.el_dict["material"]["youngs_modulus"], self.local_dict).subs(self.sym_dict.get("pressure", {}))
         self.A = sp_parse_param(self.el_dict["cross_section"]["area"], self.local_dict).subs(self.sym_dict.get("area", {}))
