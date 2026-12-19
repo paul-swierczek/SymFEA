@@ -35,8 +35,7 @@
 
   
   <text x="145" y="138" class="level-label">TOP LEVEL</text>
-  <text x="145" y="154" class="level-sub">(MainWindow / Dialogs &amp;</text>
-  <text x="145" y="169" class="level-sub">Graphics Engine)</text>
+  <text x="145" y="154" class="level-sub">(MainWindow / Dialogs, Graphics Engine) &amp;</text>
 
   <text x="145" y="287" class="level-label">DIALOG LEVEL</text>
   <text x="145" y="303" class="level-sub">(Module Dialogs)</text>
