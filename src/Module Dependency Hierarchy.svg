@@ -34,17 +34,18 @@
   <line x1="160" y1="515" x2="1140" y2="515" class="guide" />
 
   
-  <text x="145" y="138" class="level-label">TOP LEVEL</text>
-  <text x="145" y="154" class="level-sub">(MainWindow / Dialogs, Graphics Engine)</text>
+<text x="145" y="138" text-anchor="middle" class="level-label">TOP LEVEL</text>
+<text x="145" y="154" text-anchor="middle" class="level-sub">(MainWindow / Dialogs, Graphics Engine)</text>
 
-  <text x="145" y="287" class="level-label">DIALOG LEVEL</text>
-  <text x="145" y="303" class="level-sub">(Module Dialogs)</text>
+<text x="145" y="287" text-anchor="middle" class="level-label">DIALOG LEVEL</text>
+<text x="145" y="303" text-anchor="middle" class="level-sub">(Module Dialogs)</text>
 
-  <text x="145" y="437" class="level-label">CORE LEVEL</text>
-  <text x="145" y="453" class="level-sub">(Solvers &amp; Helpers)</text>
+<text x="145" y="437" text-anchor="middle" class="level-label">CORE LEVEL</text>
+<text x="145" y="453" text-anchor="middle" class="level-sub">(Solvers &amp; Helpers)</text>
 
-  <text x="145" y="587" class="level-label">BOTTOM LEVEL</text>
-  <text x="145" y="603" class="level-sub">(Foundation)</text>
+<text x="145" y="587" text-anchor="middle" class="level-label">BOTTOM LEVEL</text>
+<text x="145" y="603" text-anchor="middle" class="level-sub">(Foundation)</text>
+
 
   
 
