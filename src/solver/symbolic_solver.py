@@ -1769,11 +1769,22 @@ class InitiateSolver:
             return
 
         t0 = time.perf_counter()
-        if self.SLE_solveSetting == "DM":
-            self._solve_SLE_DM()
-        elif self.SLE_solveSetting == "LU":
-            self._solve_SLE_LU()
-        self._timings["sle_solve"] = time.perf_counter() - t0
+        try:
+            if self.SLE_solveSetting == "DM":
+                self._solve_SLE_DM()
+            elif self.SLE_solveSetting == "LU":
+                self._solve_SLE_LU()
+            self._timings["sle_solve"] = time.perf_counter() - t0
+        except Exception as ex:
+                print("ERROR:\n"
+                  "  [o] UNABLE TO SOLVE SLE \n")
+                print(f"  > {ex}")
+                print(
+                    "=================================================================\n"
+                    f"==========================   SOLVER FAILED!  ==========================\n"
+                    "================================================================="
+                        )
+                return
 
         t0 = time.perf_counter()
         self._form_elemental_post()
