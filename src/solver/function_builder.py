@@ -5,10 +5,17 @@ import sympy as sp
 # ======================================== 
 # Klasa konwersji dystrybucji obciążenia
 # ======================================== EDYTOR OBCIĄŻEŃ
+import math
+import sympy as sp
+
+
 class FormulateDistribution:
     """
     Klasa tworząca wielomiany beziera lub piecewise w sympy / numpy
     """
+    _xi_e = sp.Symbol("xi_e", real=True)
+    _FAIL = object()
+
     def __init__(self, load_data: dict = None, sym_dict: dict = None, sympy_local: dict = None):
         self.load_data = load_data
         self.type = self.load_data["type"]
@@ -20,48 +27,159 @@ class FormulateDistribution:
         self.sym_dict = sym_dict
         self.sympyLOCAL = sympy_local
 
+        # Cache wewnętrzny (eliminuje powtórne parsowanie i łączenie słowników):
+        self._dim_subs = self.sym_dict.get("dimensionless", {}) if self.sym_dict else {}
+        self._subs_cache = {}
+        self._sympify_cache = {}
+        self._exact_cache = {}
+        self._val_cache = {}
+
+    def _get_merged_subs(self, sym_key: str) -> dict:
+        merged = self._subs_cache.get(sym_key)
+        if merged is None:
+            if sym_key == "dimensionless":
+                merged = self._dim_subs
+            else:
+                merged = self.sym_dict.get(sym_key, {}) | self._dim_subs
+            self._subs_cache[sym_key] = merged
+        return merged
+
+    def _fast_sympify(self, val):
+        if isinstance(val, sp.Basic):
+            return val
+        if isinstance(val, int) and not isinstance(val, bool):
+            return sp.Integer(val)
+        if isinstance(val, float):
+            return sp.Float(val)
+        cached = self._sympify_cache.get(val)
+        if cached is not None:
+            return cached
+        res = sp.sympify(val, locals = self.sympyLOCAL)
+        self._sympify_cache[val] = res
+        return res
+
+    def _parse_exact(self, val):
+        if isinstance(val, sp.Basic):
+            return val
+        if isinstance(val, int) and not isinstance(val, bool):
+            return sp.Integer(val)
+        # Dla floatów sp.Rational(str(val)) omija parser AST z sympify i działa znacznie szybciej:
+        if isinstance(val, float):
+            return sp.Rational(str(val))
+        cached = self._exact_cache.get(val)
+        if cached is not None:
+            return cached
+        res = sp.sympify(val, locals = self.sympyLOCAL, rational = True)
+        self._exact_cache[val] = res
+        return res
+
+    @staticmethod
+    def _is_close_9(v1, v2) -> bool:
+        if isinstance(v1, (int, float)) and isinstance(v2, (int, float)):
+            return math.isclose(v1, v2, rel_tol=1e-9, abs_tol=1e-12)
+        return sp.N(v1, 9) == sp.N(v2, 9)
+
+    @staticmethod
+    def _fast_simplify_scalar(expr):
+        if isinstance(expr, (int, float)) or expr.is_Number:
+            return expr
+        return sp.simplify(expr)
+
+    @staticmethod
+    def _same_expr(e1, e2) -> bool:
+        if e1 == e2:
+            return True
+        if (isinstance(e1, (int, float)) or e1.is_Number) and (isinstance(e2, (int, float)) or e2.is_Number):
+            return False
+        diff = sp.expand(e1 - e2)
+        if diff == 0:
+            return True
+        if diff.is_Number:
+            return False
+        return sp.simplify(diff) == 0
+
+    @staticmethod
+    def _scale_expr(factor, expr):
+        if factor == 0:
+            return sp.S.Zero
+        if isinstance(expr, sp.Piecewise):
+            is_num_factor = isinstance(factor, (int, float)) or (isinstance(factor, sp.Basic) and factor.is_Number)
+            new_args = []
+            for e, cond in expr.args:
+                if e == 0:
+                    new_args.append((sp.S.Zero, cond))
+                elif is_num_factor and not (e.free_symbols - {FormulateDistribution._xi_e}):
+                    new_args.append((factor * e, cond))
+                else:
+                    new_args.append((sp.simplify(factor * e), cond))
+            return sp.Piecewise(*new_args)
+
+        is_num_factor = isinstance(factor, (int, float)) or (isinstance(factor, sp.Basic) and factor.is_Number)
+        if is_num_factor and not (expr.free_symbols - {FormulateDistribution._xi_e}):
+            return factor * expr
+        return sp.simplify(factor * expr)
+
     # konwerotwanie wartości:
     def validate_val(self, val, sym_key: str, flag: bool = False, return_raw: bool = False):
+        # Szybka ścieżka dla typów liczbowych:
+        if isinstance(val, float):
+            return (val, True) if flag else val
+        if isinstance(val, int) and not isinstance(val, bool):
+            abs_val = float(val)
+            return (abs_val, True) if flag else abs_val
+
         # Próba zamiana na float:
         try:
             abs_val = float(val)
-            if flag:
-                return abs_val, True
-            return abs_val
+            return (abs_val, True) if flag else abs_val
         except Exception:
             if not self.sym_dict:
-                if flag:
-                    return val, False
-                return val
-            else:
-                try:
-                    sym_val = sp.sympify(val, locals = self.sympyLOCAL)
-                    abs_val = sym_val.subs(self.sym_dict.get(sym_key, {}) | self.sym_dict.get("dimensionless", {}))
-                    abs_val = float(abs_val)
+                return (val, False) if flag else val
+
+            cache_key = (val, sym_key) if isinstance(val, (str, sp.Basic)) else None
+            if cache_key is not None:
+                cached = self._val_cache.get(cache_key)
+                if cached is not None:
+                    if cached is self._FAIL:
+                        return (val, False) if flag else val
                     if flag and return_raw:
                         return val, True
                     elif flag:
-                        return abs_val, True
+                        return cached, True
                     elif return_raw:
                         return val
-                    else:
-                        return abs_val
-                except Exception:
-                    if flag:
-                        return val, False
+                    return cached
+
+            try:
+                sym_val = self._fast_sympify(val)
+                abs_val = sym_val.subs(self._get_merged_subs(sym_key))
+                abs_val = float(abs_val)
+                if cache_key is not None:
+                    self._val_cache[cache_key] = abs_val
+                if flag and return_raw:
+                    return val, True
+                elif flag:
+                    return abs_val, True
+                elif return_raw:
                     return val
-    
+                else:
+                    return abs_val
+            except Exception:
+                if cache_key is not None:
+                    self._val_cache[cache_key] = self._FAIL
+                return (val, False) if flag else val
+
     # pomocnicz funkcja do generowania równania liniowego:
     def get_sp_linear_func(self, pt_1: list, pt_2: list):
-        x_1 = pt_1[0]
-        f_1 = pt_1[1]
-        x_2 = pt_2[0]
-        f_2 = pt_2[1]
-        if sp.N(self.validate_val(val = x_1, sym_key = "dimensionless"), 9) == sp.N(self.validate_val(val = x_2, sym_key = "dimensionless"), 9):
+        x_1, f_1 = pt_1[0], pt_1[1]
+        x_2, f_2 = pt_2[0], pt_2[1]
+        v_1 = self.validate_val(val = x_1, sym_key = "dimensionless")
+        v_2 = self.validate_val(val = x_2, sym_key = "dimensionless")
+        if self._is_close_9(v_1, v_2):
             return False
         else:
-            A = sp.simplify((f_2 - f_1)/(x_2 - x_1))
-            B = sp.simplify(f_1 - A*x_1)
+            A = self._fast_simplify_scalar((f_2 - f_1) / (x_2 - x_1))
+            B = self._fast_simplify_scalar(f_1 - A * x_1)
             return [A, B]
 
     # tworzenie bezwymiarowych funkcji:
@@ -70,46 +188,47 @@ class FormulateDistribution:
         Tworzy bezwymiarową (współrzędne naturalne) funkcję Sympy rozkładu obciążeń
         """
         # tworzenie wyrażeń:
-        xi_e = sp.Symbol("xi_e", real=True)
-        dim_subs = self.sym_dict.get("dimensionless", {}) if self.sym_dict else {}
-
-        def parse_exact(val):
-            # Jeśli wartość jest floatem, zamieniamy ją na str,
-            # aby sympify(..., rational=True) faktycznie zamieniło ją na ułamek dokładny
-            if isinstance(val, float):
-                val = str(val)
-            return sp.sympify(val, locals = self.sympyLOCAL, rational = True)
+        xi_e = self._xi_e
+        dim_subs = self._dim_subs
 
         if self.type == "piecewise_linear":
-            segments = []  # lista robocza elementów: [expr, t_start, t_end]
-
-            # Sortujemy punkty rosnąco po t na wypadek wpisania ich w dowolnej kolejności
-            sorted_points = sorted(
-                self.points,
-                key=lambda p: float(self.validate_val(p["t"], sym_key="dimensionless"))
+            # Sortujemy punkty rosnąco po t, zapamiętując obliczoną wartość liczbową t_num:
+            indexed_points = sorted(
+                ((float(self.validate_val(p["t"], sym_key="dimensionless")), p) for p in self.points),
+                key=lambda item: item[0]
             )
 
-            for i in range(len(sorted_points) - 1):
-                t_1 = parse_exact(sorted_points[i]["t"])
-                val_1 = parse_exact(sorted_points[i]["val"])
-                t_2 = parse_exact(sorted_points[i + 1]["t"])
-                val_2 = parse_exact(sorted_points[i + 1]["val"])
+            # Parsujemy każdy punkt dokładnie raz (zamiast dwa razy w pętli po odcinkach):
+            parsed_points = [
+                (t_num, self._parse_exact(p["t"]), self._parse_exact(p["val"]))
+                for t_num, p in indexed_points
+            ]
 
-                linear = self.get_sp_linear_func([t_1, val_1], [t_2, val_2])
-                if not linear:
+            segments = []  # lista robocza elementów: [expr, t_start, t_end, A, B]
+
+            for i in range(len(parsed_points) - 1):
+                t_num_1, t_1, val_1 = parsed_points[i]
+                t_num_2, t_2, val_2 = parsed_points[i + 1]
+
+                if self._is_close_9(t_num_1, t_num_2):
                     continue
 
-                expr = sp.simplify(linear[0] * xi_e + linear[1])
+                A = self._fast_simplify_scalar((val_2 - val_1) / (t_2 - t_1))
+                B = self._fast_simplify_scalar(val_1 - A * t_1)
 
-                # Porównujemy rozwiniętą różnicę wyrażeń z poprzednim odcinkiem
-                if segments and sp.simplify(sp.expand(expr - segments[-1][0])) == 0:
+                # Porównujemy bezpośrednio współczynniki A i B z poprzednim odcinkiem:
+                if segments and self._same_expr(A, segments[-1][3]) and self._same_expr(B, segments[-1][4]):
                     segments[-1][2] = t_2
                 else:
-                    segments.append([expr, t_1, t_2])
+                    expr = A * xi_e + B
+                    if not (A.is_Number and B.is_Number):
+                        expr = sp.simplify(expr)
+                    segments.append([expr, t_1, t_2, A, B])
 
+            last_idx = len(segments) - 1
             pieceWise_list = []
-            for idx, (expr, t_start, t_end) in enumerate(segments):
-                if idx == len(segments) - 1:
+            for idx, (expr, t_start, t_end, _, _) in enumerate(segments):
+                if idx == last_idx:
                     cond = (t_start <= xi_e) & (xi_e <= t_end)
                 else:
                     cond = (t_start <= xi_e) & (xi_e < t_end)
@@ -121,20 +240,34 @@ class FormulateDistribution:
             if numerical and dim_subs:
                 pieceWise_func = pieceWise_func.subs(dim_subs)
             return pieceWise_func
-    
+
         elif self.type == "polynomial_bezier":
             # tworzenie listy:
-            ctrl_vals = []
-            for p_dict in self.points:
-                ctrl_vals.append(sp.sympify(p_dict["val"], locals = self.sympyLOCAL))
-            # Wielomian Bernsteina 5. stopnia na [0, 1]
-            polynomial_bezier_expr = sum(
-                ctrl_vals[i] * sp.binomial(self.num_of_points - 1, i) * xi_e**i * (1 - xi_e)**(self.num_of_points - 1 - i)
-                for i in range(self.num_of_points)
-            )
-            polynomial_bezier_func = sp.expand(polynomial_bezier_expr)
+            ctrl_vals = [self._fast_sympify(p_dict["val"]) for p_dict in self.points]
+
+            # Podstawienie dim_subs przed budową wielomianu jest dużo szybsze niż po rozwinięciu:
             if numerical and dim_subs:
-                polynomial_bezier_func = sp.expand(polynomial_bezier_func.subs(dim_subs))
+                ctrl_vals = [v.subs(dim_subs) if isinstance(v, sp.Basic) else v for v in ctrl_vals]
+
+            # Bezpośrednia zamiana wielomianu Bernsteina na bazę potęgową xi_e**k:
+            n = self.num_of_points - 1
+            terms = []
+            has_symbolic = False
+            for k in range(n + 1):
+                coeff = sp.S.Zero
+                for i in range(k + 1):
+                    val_i = ctrl_vals[i]
+                    if not (isinstance(val_i, (int, float)) or val_i.is_Number):
+                        has_symbolic = True
+                    term = val_i * math.comb(k, i)
+                    coeff = coeff - term if (k - i) & 1 else coeff + term
+                coeff *= math.comb(n, k)
+                if coeff != 0:
+                    terms.append(coeff if k == 0 else coeff * xi_e**k)
+
+            polynomial_bezier_func = sp.Add(*terms) if terms else sp.S.Zero
+            if has_symbolic:
+                polynomial_bezier_func = sp.expand(polynomial_bezier_func)
             return polynomial_bezier_func
 
     # tworzenie razem z wymiarami:
@@ -142,17 +275,23 @@ class FormulateDistribution:
         """
         tworzy funkcję pomnożoną o wpływ wektora kierunku działania obciążenia
         """
-        self.B_Ax = sp.sympify(f"({self.Ax_factor})*({self.Base_intensity})", locals = self.sympyLOCAL)
-        self.B_Norm = sp.sympify(f"({self.Norm_factor})*({self.Base_intensity})", locals = self.sympyLOCAL)
+        ax_sym = self._fast_sympify(self.Ax_factor)
+        norm_sym = self._fast_sympify(self.Norm_factor)
+        base_sym = self._fast_sympify(self.Base_intensity)
+
+        self.B_Ax = ax_sym * base_sym
+        self.B_Norm = norm_sym * base_sym
+
         Base_distribution = self.SymPy_dimensionless(numerical = numerical)
         if numerical:
             self.B_AxNUM = self.validate_val(val = self.B_Ax, sym_key = "distributed_load")
             self.B_NormNUM = self.validate_val(val = self.B_Norm, sym_key = "distributed_load")
-            base_ax = sp.simplify(self.B_AxNUM * Base_distribution)
-            base_norm = sp.simplify(self.B_NormNUM * Base_distribution)
+            base_ax = self._scale_expr(self.B_AxNUM, Base_distribution)
+            base_norm = self._scale_expr(self.B_NormNUM, Base_distribution)
             return base_ax, base_norm
-        base_ax = sp.simplify(self.B_Ax * Base_distribution)
-        base_norm = sp.simplify(self.B_Norm * Base_distribution)
+
+        base_ax = self._scale_expr(self.B_Ax, Base_distribution)
+        base_norm = self._scale_expr(self.B_Norm, Base_distribution)
         return base_ax, base_norm
 
 
@@ -703,7 +842,6 @@ class ElementLoadFactorCalculator:
         Wyznacza dokładne (cos, sin) z wektora (dx, dz).
         Jeśli dx lub dz nie zostały podane, wraca do starej konwersji kąta.
         """
-        print("TRIG CALLED:", "dx=", dx, "dz=", dz)
         if dx is not None and dz is not None:
             dx_sym = sp.Rational(str(round(dx, 9))) if isinstance(dx, float) else sp.sympify(dx)
             dz_sym = sp.Rational(str(round(dz, 9))) if isinstance(dz, float) else sp.sympify(dz)
@@ -711,7 +849,6 @@ class ElementLoadFactorCalculator:
             if L_sym != 0:
                 return sp.simplify(dx_sym / L_sym), sp.simplify(dz_sym / L_sym)
 
-        print("FALLBACK TO ANGLE!", theta)
         angle_rad = self._to_clean_sympy_angle(theta)
         return sp.cos(angle_rad), sp.sin(angle_rad)
 

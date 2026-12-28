@@ -1,7 +1,8 @@
 import numpy as np
 import math
 import sympy as sp
-from function_builder import FormulateDistributionElSym
+from .function_builder import FormulateDistributionElSym
+
 
 # ==================================================================================================
 # SYMBOLICZNE
@@ -309,7 +310,7 @@ class El_Spring_2DSym:
             [c, s, 0, 0],
             [0, 0, c, s],
         ])
-
+    
     def stiffness_matrix(self) -> sp.MatrixBase:
         """
         Return the local 2x2 stiffness matrix.
@@ -710,6 +711,9 @@ class El_2N4DOF_EBSym:
         self.l = sp_parse_param(el_length, self.local_dict).subs(self.sym_dict.get("length", {}))
         self.E = sp_parse_param(self.el_dict["material"]["youngs_modulus"], self.local_dict).subs(self.sym_dict.get("pressure", {}))
         self.I = sp_parse_param(self.el_dict["cross_section"]["inertia_y"], self.local_dict).subs(self.sym_dict.get("inertia_y", {}))
+        self.b_c = sp_parse_param(self.el_dict["cross_section"]["shear_width"], self.local_dict).subs(self.sym_dict.get("length", {}))
+        self.S_0 = sp_parse_param(self.el_dict["cross_section"]["zuravsky_static_y"], self.local_dict).subs(self.sym_dict.get("zuravsky_static_y", {}))
+        self.z_max = sp_parse_param(self.el_dict["cross_section"]["max_z"], self.local_dict).subs(self.sym_dict.get("length", {}))
 
 
     def stiffness_matrix(self) -> sp.MatrixBase:
@@ -870,6 +874,9 @@ class El_2N6DOF_EB_QSym:
         self.l = sp_parse_param(el_length, self.local_dict).subs(self.sym_dict.get("length", {}))
         self.E = sp_parse_param(self.el_dict["material"]["youngs_modulus"], self.local_dict).subs(self.sym_dict.get("pressure", {}))
         self.I = sp_parse_param(self.el_dict["cross_section"]["inertia_y"], self.local_dict).subs(self.sym_dict.get("inertia_y", {}))
+        self.b_c = sp_parse_param(self.el_dict["cross_section"]["shear_width"], self.local_dict).subs(self.sym_dict.get("length", {}))
+        self.S_0 = sp_parse_param(self.el_dict["cross_section"]["zuravsky_static_y"], self.local_dict).subs(self.sym_dict.get("zuravsky_static_y", {}))
+        self.z_max = sp_parse_param(self.el_dict["cross_section"]["max_z"], self.local_dict).subs(self.sym_dict.get("length", {}))
 
     def stiffness_matrix(self) -> sp.MatrixBase:
         """
@@ -1057,6 +1064,9 @@ class El_2N4DOF_T_FISym:
         self.A = sp_parse_param(self.el_dict["cross_section"]["area"], self.local_dict).subs(self.sym_dict.get("area", {}))
         self.beta = sp_parse_param(self.el_dict["cross_section"]["shear_correction_factor"], self.local_dict).subs(self.sym_dict.get("shear_correction_factor", {}))
         v = sp_parse_param(self.el_dict["material"]["poissons_ratio"], self.local_dict).subs(self.sym_dict.get("poissons_ratio", {}))
+        self.b_c = sp_parse_param(self.el_dict["cross_section"]["shear_width"], self.local_dict).subs(self.sym_dict.get("length", {}))
+        self.S_0 = sp_parse_param(self.el_dict["cross_section"]["zuravsky_static_y"], self.local_dict).subs(self.sym_dict.get("zuravsky_static_y", {}))
+        self.z_max = sp_parse_param(self.el_dict["cross_section"]["max_z"], self.local_dict).subs(self.sym_dict.get("length", {}))
 
         # Domyślnie słownik nie ma modułu Kirchhoffa; jeśli solver przekazuje symbol w overwrite_kirchhoff, używany jest ten symbol
         if overwrite_kirchhoff:
@@ -1233,6 +1243,9 @@ class El_2N4DOF_T_RISym:
         self.A = sp_parse_param(self.el_dict["cross_section"]["area"], self.local_dict).subs(self.sym_dict.get("area", {}))
         self.beta = sp_parse_param(self.el_dict["cross_section"]["shear_correction_factor"], self.local_dict).subs(self.sym_dict.get("shear_correction_factor", {}))
         v = sp_parse_param(self.el_dict["material"]["poissons_ratio"], self.local_dict).subs(self.sym_dict.get("poissons_ratio", {}))
+        self.b_c = sp_parse_param(self.el_dict["cross_section"]["shear_width"], self.local_dict).subs(self.sym_dict.get("length", {}))
+        self.S_0 = sp_parse_param(self.el_dict["cross_section"]["zuravsky_static_y"], self.local_dict).subs(self.sym_dict.get("zuravsky_static_y", {}))
+        self.z_max = sp_parse_param(self.el_dict["cross_section"]["max_z"], self.local_dict).subs(self.sym_dict.get("length", {}))
 
         # Domyślnie słownik nie ma modułu Kirchhoffa; jeśli solver przekazuje symbol w overwrite_kirchhoff, używany jest ten symbol
         if overwrite_kirchhoff:
@@ -1411,6 +1424,9 @@ class El_2N4DOF_T_EXSym:
         self.A = sp_parse_param(self.el_dict["cross_section"]["area"], self.local_dict).subs(self.sym_dict.get("area", {}))
         self.beta = sp_parse_param(self.el_dict["cross_section"]["shear_correction_factor"], self.local_dict).subs(self.sym_dict.get("shear_correction_factor", {}))
         v = sp_parse_param(self.el_dict["material"]["poissons_ratio"], self.local_dict).subs(self.sym_dict.get("poissons_ratio", {}))
+        self.b_c = sp_parse_param(self.el_dict["cross_section"]["shear_width"], self.local_dict).subs(self.sym_dict.get("length", {}))
+        self.S_0 = sp_parse_param(self.el_dict["cross_section"]["zuravsky_static_y"], self.local_dict).subs(self.sym_dict.get("zuravsky_static_y", {}))
+        self.z_max = sp_parse_param(self.el_dict["cross_section"]["max_z"], self.local_dict).subs(self.sym_dict.get("length", {}))
 
         # Domyślnie słownik nie ma modułu Kirchhoffa; jeśli solver przekazuje symbol w overwrite_kirchhoff, używany jest ten symbol
         if overwrite_kirchhoff:
@@ -1615,6 +1631,9 @@ class El_2N6DOF_EBSym:
         self.E = sp_parse_param(self.el_dict["material"]["youngs_modulus"], self.local_dict).subs(self.sym_dict.get("pressure", {}))
         self.A = sp_parse_param(self.el_dict["cross_section"]["area"], self.local_dict).subs(self.sym_dict.get("area", {}))
         self.I = sp_parse_param(self.el_dict["cross_section"]["inertia_y"], self.local_dict).subs(self.sym_dict.get("inertia_y", {}))
+        self.b_c = sp_parse_param(self.el_dict["cross_section"]["shear_width"], self.local_dict).subs(self.sym_dict.get("length", {}))
+        self.S_0 = sp_parse_param(self.el_dict["cross_section"]["zuravsky_static_y"], self.local_dict).subs(self.sym_dict.get("zuravsky_static_y", {}))
+        self.z_max = sp_parse_param(self.el_dict["cross_section"]["max_z"], self.local_dict).subs(self.sym_dict.get("length", {}))
 
     def transformation_matrix(self) -> sp.MatrixBase:
         """
@@ -1964,6 +1983,9 @@ class El_2N8DOF_EB_QSym:
         self.E = sp_parse_param(self.el_dict["material"]["youngs_modulus"], self.local_dict).subs(self.sym_dict.get("pressure", {}))
         self.A = sp_parse_param(self.el_dict["cross_section"]["area"], self.local_dict).subs(self.sym_dict.get("area", {}))
         self.I = sp_parse_param(self.el_dict["cross_section"]["inertia_y"], self.local_dict).subs(self.sym_dict.get("inertia_y", {}))
+        self.b_c = sp_parse_param(self.el_dict["cross_section"]["shear_width"], self.local_dict).subs(self.sym_dict.get("length", {}))
+        self.S_0 = sp_parse_param(self.el_dict["cross_section"]["zuravsky_static_y"], self.local_dict).subs(self.sym_dict.get("zuravsky_static_y", {}))
+        self.z_max = sp_parse_param(self.el_dict["cross_section"]["max_z"], self.local_dict).subs(self.sym_dict.get("length", {}))
 
     def transformation_matrix(self) -> sp.MatrixBase:
         """
@@ -2342,6 +2364,9 @@ class El_2N6DOF_T_FISym:
         self.I = sp_parse_param(self.el_dict["cross_section"]["inertia_y"], self.local_dict).subs(self.sym_dict.get("inertia_y", {}))
         self.beta = sp_parse_param(self.el_dict["cross_section"]["shear_correction_factor"], self.local_dict).subs(self.sym_dict.get("shear_correction_factor", {}))
         v = sp_parse_param(self.el_dict["material"]["poissons_ratio"], self.local_dict).subs(self.sym_dict.get("poissons_ratio", {}))
+        self.b_c = sp_parse_param(self.el_dict["cross_section"]["shear_width"], self.local_dict).subs(self.sym_dict.get("length", {}))
+        self.S_0 = sp_parse_param(self.el_dict["cross_section"]["zuravsky_static_y"], self.local_dict).subs(self.sym_dict.get("zuravsky_static_y", {}))
+        self.z_max = sp_parse_param(self.el_dict["cross_section"]["max_z"], self.local_dict).subs(self.sym_dict.get("length", {}))
 
         # Domyślnie słownik nie ma modułu Kirchhoffa; jeśli solver przekazuje symbol w overwrite_kirchhoff, używany jest ten symbol
         if overwrite_kirchhoff:
@@ -2665,6 +2690,9 @@ class El_2N6DOF_T_RISym:
         self.I = sp_parse_param(self.el_dict["cross_section"]["inertia_y"], self.local_dict).subs(self.sym_dict.get("inertia_y", {}))
         self.beta = sp_parse_param(self.el_dict["cross_section"]["shear_correction_factor"], self.local_dict).subs(self.sym_dict.get("shear_correction_factor", {}))
         v = sp_parse_param(self.el_dict["material"]["poissons_ratio"], self.local_dict).subs(self.sym_dict.get("poissons_ratio", {}))
+        self.b_c = sp_parse_param(self.el_dict["cross_section"]["shear_width"], self.local_dict).subs(self.sym_dict.get("length", {}))
+        self.S_0 = sp_parse_param(self.el_dict["cross_section"]["zuravsky_static_y"], self.local_dict).subs(self.sym_dict.get("zuravsky_static_y", {}))
+        self.z_max = sp_parse_param(self.el_dict["cross_section"]["max_z"], self.local_dict).subs(self.sym_dict.get("length", {}))
 
         # Domyślnie słownik nie ma modułu Kirchhoffa; jeśli solver przekazuje symbol w overwrite_kirchhoff, używany jest ten symbol
         if overwrite_kirchhoff:
@@ -2990,6 +3018,9 @@ class El_2N6DOF_T_EXSym:
         self.I = sp_parse_param(self.el_dict["cross_section"]["inertia_y"], self.local_dict).subs(self.sym_dict.get("inertia_y", {}))
         self.beta = sp_parse_param(self.el_dict["cross_section"]["shear_correction_factor"], self.local_dict).subs(self.sym_dict.get("shear_correction_factor", {}))
         v = sp_parse_param(self.el_dict["material"]["poissons_ratio"], self.local_dict).subs(self.sym_dict.get("poissons_ratio", {}))
+        self.b_c = sp_parse_param(self.el_dict["cross_section"]["shear_width"], self.local_dict).subs(self.sym_dict.get("length", {}))
+        self.S_0 = sp_parse_param(self.el_dict["cross_section"]["zuravsky_static_y"], self.local_dict).subs(self.sym_dict.get("zuravsky_static_y", {}))
+        self.z_max = sp_parse_param(self.el_dict["cross_section"]["max_z"], self.local_dict).subs(self.sym_dict.get("length", {}))
 
         # Domyślnie słownik nie ma modułu Kirchhoffa; jeśli solver przekazuje symbol w overwrite_kirchhoff, używany jest ten symbol
         if overwrite_kirchhoff:
