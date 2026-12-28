@@ -584,3 +584,28 @@ class ThreadInitiate(QThread):
             sys.stdout = old_stdout
         
 
+# ==========================================
+# WĄTEK ROBOCZY (żeby nie zamrozić okna)
+# ==========================================
+class SimpleThreadInitiate(QThread):
+    """
+    Runs a given callable with keyword arguments in a separate QThread.
+    Access `self.result` after the thread finishes (`self.error` if failed).
+
+    Args:
+        method (callable): Function or method to execute in the worker thread.
+        method_args (dict): Keyword arguments passed to `method` (e.g. {"arg1": val1}).
+    """
+    def __init__(self, method, method_args: dict | None = None, parent=None):
+        super().__init__(parent)
+        self.method = method
+        self.method_args = method_args or {}
+        self.result = None
+        self.error = None
+
+    def run(self):
+        try:
+            self.result = self.method(**self.method_args)
+        except Exception as e:
+            self.error = e
+            print(f"ERROR:\n{e}")
