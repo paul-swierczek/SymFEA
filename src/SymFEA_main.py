@@ -1,4 +1,6 @@
 import sys
+import shutil
+import stat
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QLabel, 
     QPushButton, QLineEdit, QVBoxLayout, QHBoxLayout, 
@@ -17,6 +19,7 @@ from matplotlib.patches import Circle
 import numpy as np
 import math
 import sympy as sp
+import time
 import os
 import json
 import copy
@@ -26,7 +29,11 @@ from typing import Any, Optional
 from _collections_abc import Callable
 from solver.function_builder import (FormulateDistribution, PolygonContainmentChecker,
                                      ElementLoadFactorCalculator, PolygonArrowHatcher)
-from gui.dialog_helpers import (AuxilaryCanvas, ListReportLog, ButtonsDialog, ToolsGUI)
+from gui.dialog_helpers import (AuxilaryCanvas, ListReportLog, ButtonsDialog, ToolsGUI, SimpleThreadInitiate)
+from gui.post_processor import (LaTeXViewerDialog, InitiatePostData, DawsosIdzieNaPiwo,
+                                SolutionPanel, VisibilityDialog)
+from gui.symolic_solver_dialog import (SymSolverDialog)
+from gui import post_processor
 
 # Ścieżka startu wyboru folderu
 FOLDER_PATH = os.path.dirname(__file__)
@@ -195,6 +202,7 @@ class MainWindow(QMainWindow):
         self.manager_left_lt = QVBoxLayout()
         self.manager_right_lt = QVBoxLayout()
         main_layout.addLayout(self.manager_left_lt, stretch = 5)
+        main_layout.addWidget(DialogTools.create_separator(Line_direction = "V"))
         main_layout.addLayout(self.manager_right_lt, stretch = 2)
 
         # powrót do głównego menu:
@@ -264,6 +272,7 @@ class MainWindow(QMainWindow):
         self.btn_edit_node = QPushButton("Edit node")
         self.btn_new_element = QPushButton("New element")
         self.btn_edit_element = QPushButton("Edit element")
+        self.discretizate_btn = QPushButton("Discretizate element")
         self.btn_material_manager = QPushButton("Material manager")
         self.btn_section_manager = QPushButton("Cross section manager")
         self.btn_symbols_manager = QPushButton("Symbols manager")
@@ -279,7 +288,7 @@ class MainWindow(QMainWindow):
         def go_back():
             if self.btn_back.text() == "Go back to welcome page":
                 self.go_to_welcome_page()
-            elif self.btn_back.text() == "Go back to project manager":
+            elif self.btn_back.text() == "Back to Project Manager":
                 self.go_to_project_page()
         # Pozycjonowanie przycisków
         # Rozdzielenie na poniższe layouty aby moża było lepiej sterować rozciągnięciem
@@ -291,6 +300,7 @@ class MainWindow(QMainWindow):
         physical_tools_layout.addWidget(QLabel("Element Tools"))
         physical_tools_layout.addWidget(self.btn_new_element)
         physical_tools_layout.addWidget(self.btn_edit_element)
+        physical_tools_layout.addWidget(self.discretizate_btn)
         physical_tools_layout.addStretch()
         visual_tools_layout = QVBoxLayout()
         visual_tools_layout.addWidget(QLabel("Display settings"))
@@ -308,7 +318,9 @@ class MainWindow(QMainWindow):
         file_validation_lt.addWidget(self.btn_save_mesh)
 
             
-        
+        def _open_discretizate_dialog():
+            dialog = DiscretizateElementDialog(self, self.canvas)
+            dialog.exec()
 
         # Właściwe pozycjonowanie:
         right_layout.addStretch(1)
@@ -326,6 +338,7 @@ class MainWindow(QMainWindow):
         self.btn_edit_node.clicked.connect(self.edit_node_dialog)
         self.btn_new_element.clicked.connect(self.new_element_dialog)
         self.btn_edit_element.clicked.connect(self.edit_element_dialog)
+        self.discretizate_btn.clicked.connect(_open_discretizate_dialog)
         self.btn_Canva.clicked.connect(self.canvas_option_edit)
         self.btn_Vedit.clicked.connect(self.visual_OBJ_edit)
         self.btn_section_manager.clicked.connect(self.section_manager_dialog)
@@ -472,8 +485,9 @@ class MainWindow(QMainWindow):
         save_as_btn.clicked.connect(self.Load_open_save_file_dialog)
 
         # przycisk powrotu
-        back_to_prj_manager = QPushButton("Go back to project manager")
+        back_to_prj_manager = QPushButton("Back to Project Manager")
         back_to_prj_manager.clicked.connect(self.go_to_project_page)
+        back_to_prj_manager.clicked.connect(self.LoadsCore.delete_loadseditor_data)
 
         # pozycjonowanie:
         right_layout.addLayout(new_loads_lt)
@@ -497,6 +511,83 @@ class MainWindow(QMainWindow):
     def postprocessor_page(self):
         widget = QWidget()
         layout = QHBoxLayout(widget)  # główny układ poziomy
+        left_panel = QVBoxLayout()
+        self.PostCanvaLt = QVBoxLayout()
+        self.solution_panel = QVBoxLayout()
+
+        # Pozycjonowanie Layoutów głównych:
+        layout.addLayout(left_panel, stretch = 1)
+        layout.addWidget(DialogTools.create_separator(Line_direction = "V", thickness = 2))
+        layout.addLayout(self.PostCanvaLt, stretch = 5)
+
+        # wstawianie toolbara do canvas:
+        toolbar = NavigationToolbar(self.canvas, widget)
+        self.PostCanvaLt.insertWidget(0, toolbar)
+
+        # pozycjonowanie lewego lt:
+        left_panel.addLayout(self.solution_panel)
+
+
+        left_panel.addStretch()
+        left_panel.addWidget(DialogTools.create_separator())
+        left_panel.addStretch()
+
+        eq_label = QLabel("Element Inspector")
+        DialogTools.widget_font_resize(eq_label, 14, True)
+        Equasions_btn = QPushButton("Equations && Plots")
+        left_panel.addWidget(eq_label)
+        left_panel.addWidget(Equasions_btn)
+
+        left_panel.addStretch()
+        left_panel.addWidget(DialogTools.create_separator())
+        left_panel.addStretch()
+
+        Canva_opts_label = QLabel("View Options")
+        DialogTools.widget_font_resize(Canva_opts_label, 14, True)
+        display_settings_btn = QPushButton("Display Settings")
+        visibility_btn = QPushButton("Model Visibility")
+        left_panel.addWidget(Canva_opts_label)
+        left_panel.addWidget(display_settings_btn)
+        left_panel.addWidget(visibility_btn)
+
+        left_panel.addStretch()
+        left_panel.addWidget(DialogTools.create_separator())
+        left_panel.addStretch()
+
+        def _go_to_Latex_viewer():
+            try:
+                smsh_pth = self.post_proc_directory_dict["solution"]
+                latex_pth = self.post_proc_directory_dict["latex"]
+                file_logs = self.post_proc_directory_dict["file_logs"]
+                if not smsh_pth:
+                    QMessageBox.critical(self, "Unabe to initiate LatexViewer", "Could not locate solution file path")
+                    return
+                else:
+                    dialog = LaTeXViewerDialog(latex_json_pth = latex_pth, smsh_json_pth = smsh_pth,
+                                               sympy_local = sympy_LOCAL, icon_path = icon_path, parent = self)
+                    dialog.exec()
+            except Exception as e:
+                QMessageBox.critical(self, "LatexViewer error", f"Could not initiate latex viewer dialog:\n{e}")
+                return
+
+        def _erase_post_data():
+            DawsosIdzieNaPiwo()
+            self.panel_controler = None
+        
+        def _open_visibility_dialog():
+            dialog = VisibilityDialog(self)
+            dialog.exec()
+       
+        back_to_prj_manager = QPushButton("Back to Project Manager")
+        left_panel.addWidget(back_to_prj_manager)
+
+        # połączenia
+        back_to_prj_manager.clicked.connect(self.go_to_project_page)
+        back_to_prj_manager.clicked.connect(_erase_post_data)
+        Equasions_btn.clicked.connect(_go_to_Latex_viewer)
+        display_settings_btn.clicked.connect(lambda: self.Load_open_canvas_settings(post_proc = True))
+
+        visibility_btn.clicked.connect(_open_visibility_dialog)
 
         return widget
 
@@ -536,7 +627,7 @@ class MainWindow(QMainWindow):
             self.btn_symbols_manager.setParent(None)
             self.btn_symbols_manager.hide()
         if prj_manager:
-            self.btn_back.setText("Go back to project manager")
+            self.btn_back.setText("Back to Project Manager")
         else:
             self.btn_back.setText("Go back to welcome page")
         # czyszczenie list
@@ -559,13 +650,25 @@ class MainWindow(QMainWindow):
             self.Load_symbol_manager_btn.setParent(None)
             self.Load_symbol_manager_btn.hide()
 
-    def go_to_postprocessor_page(self):
+    def go_to_postprocessor_page(self, res_name: str = "", load_msh_name: str = "", mesh_name: str = ""):
+        post_data = InitiatePostData(canvas_class = self.canvas, LoadsCore_class = self.LoadsCore, local_dict = sympy_LOCAL,
+                         Smsh_directory = self.post_proc_directory_dict["solution"], full_icon_path = icon_path)
+        if not post_data.start_flag:
+            return
+        self.panel_controler = SolutionPanel(solution_panel_lt = self.solution_panel)
+        self.move_canvas_to(self.PostCanvaLt, canvas_insert = 1)
         self.stacked.setCurrentIndex(4)
-        self.setWindowTitle("SymFEA - welcome")
-        self.set_window_size(800, 600)
+        self.set_window_size(1200, 600)
+        self.setWindowTitle(f"SymFEA Post - {res_name} - {load_msh_name} - {mesh_name}")
+        self.select_canvas_item(obj_type = None, cancel = True)
+        self.mesh_display_theme_btn.setText("Mesh theme - classic")
 
     # przenoszenie widgetu canvas i list węzłów/elementów:
-    def move_canvas_to(self, target_layout, list_widget_target_lt_1 = None, list_widget_target_lt_2 = None, insert = [2,4], stretch = 1):
+    def move_canvas_to(self, target_layout, list_widget_target_lt_1 = None, 
+                       list_widget_target_lt_2 = None, insert = [2,4], stretch = 1, canvas_insert: int = 2):
+        """
+        Przenosi canvas i opcjonalnie self.Node_list , self.El_list
+        """
         # 1. Usunięcie z dotychczasowych layoutów
         if self.canvas.parentWidget() and self.canvas.parentWidget().layout():
             self.canvas.parentWidget().layout().removeWidget(self.canvas)
@@ -575,7 +678,7 @@ class MainWindow(QMainWindow):
             self.Node_list.parentWidget().layout().removeWidget(self.Node_list)
                 
         # 2. Wpięcie do nowego layoutu (Qt sam ustawi właściwego rodzica)
-        target_layout.insertWidget(2, self.canvas, stretch = 10)
+        target_layout.insertWidget(canvas_insert, self.canvas, stretch = 10)
         if list_widget_target_lt_1:
             list_widget_target_lt_1.insertWidget(insert[0], self.Node_list, stretch = stretch)
         if list_widget_target_lt_2:
@@ -583,8 +686,10 @@ class MainWindow(QMainWindow):
 
         # 3. Pokazanie i odświeżenie
         self.canvas.show()
-        self.EL_list.show()
-        self.Node_list.show()
+        if list_widget_target_lt_1:
+            self.EL_list.show()
+        if list_widget_target_lt_2:
+            self.Node_list.show()
     #=======================================
 
     # =========================================================================================== funkcje - MANAGER PROJEKTU
@@ -648,6 +753,8 @@ class MainWindow(QMainWindow):
 
     # kompozytor menagera projektu:
     def compose_prj_manager(self):
+        self.post_proc_directory_dict = None # tylko po to aby przekazywać ścierzki  dla postprocessora
+        
         # czyszczenie layoutów:
         def clear_layout(lt):
             try:
@@ -666,7 +773,7 @@ class MainWindow(QMainWindow):
                     clear_layout(layout)
                 else:
                     del item
-
+        
         # czyszczenie layoutów:
         clear_layout(lambda: self.prj_manager_file_lt["lt_mesh"])
         clear_layout(lambda: self.prj_manager_file_lt["lt_loads"])
@@ -846,10 +953,10 @@ class MainWindow(QMainWindow):
             self.prj_directories["results_dirs"] = {}
             result_dir_list = []
             for name in dir_list:
-                if os.path.isdir(os.path.join(self.prj_directories["results"], name)):
-                    result_dir_list.append(name)
+                if os.path.isdir(os.path.join(self.prj_directories["results"], name)) and name.endswith("_res"):
+                    result_dir_list.append(name.removesuffix("_res"))
                     full_path = os.path.join(self.prj_directories["results"], name)
-                    self.prj_directories["results_dirs"][name] = full_path
+                    self.prj_directories["results_dirs"][name.removesuffix("_res")] = full_path
             if not dir_list:
                 results_list_widget = QLabel("No result directories found")
                 results_list_widget.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -887,59 +994,455 @@ class MainWindow(QMainWindow):
             else:
                 return btn
 
+        
         if self.mesh_lt_flag:
             # Ustawienie przycisku dodanie siatki:
             open_meshManager_btn = make_btn_lt(self.prj_manager_sub_right_lt, "Mesh Actions", "Mesh manager")
             open_meshManager_btn.clicked.connect(lambda: open_projectManager(no_mesh = False))
 
+            self.prj_manager_sub_right_lt.addStretch()
+            self.prj_manager_sub_right_lt.addWidget(DialogTools.create_separator())
+            self.prj_manager_sub_right_lt.addStretch()
+            
             # Ustawienie przycisków dla siatki obciążeń
             loads_lt, new_load_mesh_btn = make_btn_lt(self.prj_manager_sub_right_lt, "Load Mesh", "New load mesh", return_lt = True, add_stretch = False)
             new_load_mesh_btn.clicked.connect(self.Load_open_new_loads_dialog)
-            if self.prj_directories["load_files"]:
-                def load_mesh_prelauncher(delete = False):
-                    item = load_list_widget.currentItem()
-                    if item and not delete:
-                        text = item.text().strip()
-                        self.launch_load_mesh_editor(self.prj_directories["load_files"][text])
-                    elif item and delete:
-                        text = item.text().strip()
-                        decision = QMessageBox.information(self, "Confirm Load Mesh deletion", 
-                                                       "Do you want to preceed with load mesh file removal?\nRemoved file cannot be restored, it will not appear in system's trash can directory",
-                                                       QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel)
-                        if decision == QMessageBox.StandardButton.Ok:
-                            os.remove(self.prj_directories["load_files"][text])
-                            del self.prj_directories["load_files"][text]
+            edit_mesh_btn = QPushButton("Edit selected load mesh")
+            change_parent_mesh_btn = QPushButton("Reassign parent mesh")
+            delete_load_mesh_btn = QPushButton("Delete Load Mesh")
+            delete_load_mesh_btn.setStyleSheet("")
+            edit_mesh_btn.setEnabled(False)
+            delete_load_mesh_btn.setEnabled(False)
+            change_parent_mesh_btn.setEnabled(False)
+            loads_lt.addWidget(edit_mesh_btn)
+            loads_lt.addWidget(change_parent_mesh_btn)
+            loads_lt.addWidget(delete_load_mesh_btn)
+            loads_lt.addStretch()
+
+            self.prj_manager_sub_right_lt.addStretch()
+            self.prj_manager_sub_right_lt.addWidget(DialogTools.create_separator())
+            self.prj_manager_sub_right_lt.addStretch()
+            
+            # Ustawienia przycisków dla solution
+            solve_btn = make_btn_lt(self.prj_manager_sub_right_lt, "Slution", f"Solve {self.data_type}")
+
+            self.prj_manager_sub_right_lt.addStretch()
+            self.prj_manager_sub_right_lt.addWidget(DialogTools.create_separator())
+            self.prj_manager_sub_right_lt.addStretch()
+
+            # Ustawienia przycisków dla Post:
+            post_lt, latex_btn = make_btn_lt(self.prj_manager_sub_right_lt, "Post", "LaTeX Viewer", return_lt = True, add_stretch = False)
+            post_processor_btn = QPushButton("Post Processor")
+            delete_results_btn = QPushButton("Delete results")
+            delete_results_btn.setStyleSheet("")
+            post_lt.addWidget(post_processor_btn)
+            post_lt.addWidget(delete_results_btn)
+            self.prj_manager_sub_right_lt.addStretch()
+            solve_btn.setEnabled(False)
+            latex_btn.setEnabled(False)
+            post_processor_btn.setEnabled(False)
+            delete_results_btn.setEnabled(False)
+
+            self.prj_manager_sub_right_lt.addWidget(DialogTools.create_separator(Line_direction = "H"))
+
+            def load_mesh_prelauncher(delete = False):
+                item = load_list_widget.currentItem()
+                if item and not delete:
+                    text = item.text().strip()
+                    self.launch_load_mesh_editor(self.prj_directories["load_files"][text])
+                elif item and delete:
+                    text = item.text().strip()
+
+                    msg_box = QMessageBox(self)
+                    msg_box.setIcon(QMessageBox.Icon.Warning)
+                    msg_box.setWindowTitle("Confirm Load Mesh Deletion")
+                    msg_box.setText(f"Are you sure you want to delete the load mesh file '{text}'?")
+                    msg_box.setInformativeText(
+                        "The file will be permanently removed.\n"
+                        "This action cannot be undone and the file will not be moved to the Recycle Bin."
+                    )
+                    msg_box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+                    msg_box.setDefaultButton(QMessageBox.StandardButton.No)
+
+                    if msg_box.exec() == QMessageBox.StandardButton.Yes:
+                        file_path = self.prj_directories["load_files"][text]
+                        try:
+                            # 1. Próba standardowego usunięcia pliku
+                            try:
+                                os.remove(file_path)
+                            except PermissionError:
+                                # Fallback: zdjęcie atrybutu Read-Only i ponowna próba
+                                os.chmod(file_path, stat.S_IWRITE)
+                                os.remove(file_path)
+
+                            # 2. Aktualizacja słownika i widoku tylko jeśli usuwanie się powiodło
+                            self.prj_directories["load_files"].pop(text, None)
                             self.compose_prj_manager()
+
+                        except PermissionError as e:
+                            QMessageBox.critical(
+                                self,
+                                "Access Denied",
+                                f"Could not delete '{text}' because the file is currently in use.\n\n"
+                                f"Please close any programs using this file and try again.\n\n"
+                                f"Details: {e}"
+                            )
+                        except Exception as e:
+                            QMessageBox.critical(
+                                self,
+                                "Deletion Error",
+                                f"An unexpected error occurred while deleting '{text}':\n{e}"
+                            )
+
+                else:
+                    if delete:
+                        QMessageBox.warning(self, "Cannot delete Load mesh", 
+                                            "Load Mesh was not selected.\nChoose load mesh filename from \"==Loads==\" list.")
                     else:
-                        if delete:
-                            QMessageBox.warning(self, "Cannot delete Load mesh", 
-                                                "Load Mesh was not selected.\nChoose load mesh filename from \"==Loads==\" list.")
-                        else:
-                            QMessageBox.warning(self, "Cannot launch Load Mesh Editor", 
-                                                "Load Mesh was not selected.\nChoose load mesh filename from \"==Loads==\" list.")
+                        QMessageBox.warning(self, "Cannot launch Load Mesh Editor", 
+                                            "Load Mesh was not selected.\nChoose load mesh filename from \"==Loads==\" list.")
+                    return
+
+            def load_parent_mesh_assignment():
+                item = load_list_widget.currentItem()
+                if item:
+                    loads_name = item.text()
+                    self.reasign_parent_mesh(self.prj_directories["load_files"][loads_name])
+                else:
+                        QMessageBox.warning(self, "Cannot Reassign Load Mesh parent", 
+                                        "Load Mesh was not selected.\nChoose load mesh filename from \"==Loads==\" list.")
+                        
+            def _manage_widget_enables_status_loads():
+                if load_list_widget.currentRow() == -1:
+                    edit_mesh_btn.setEnabled(False)
+                    delete_load_mesh_btn.setStyleSheet("")
+                    delete_load_mesh_btn.setEnabled(False)
+                    change_parent_mesh_btn.setEnabled(False)
+                    solve_btn.setEnabled(False)
+
+                elif isinstance(results_list_widget, QListWidget):
+                    results_list_widget.clearSelection()
+                    results_list_widget.setCurrentRow(-1)
+                    edit_mesh_btn.setEnabled(True)
+                    delete_load_mesh_btn.setEnabled(True)
+                    delete_load_mesh_btn.setStyleSheet("background-color: red; color: white")
+                    change_parent_mesh_btn.setEnabled(True)
+                    solve_btn.setEnabled(True)
+                    latex_btn.setEnabled(False)
+                    post_processor_btn.setEnabled(False)
+                    delete_results_btn.setStyleSheet("")
+                    delete_results_btn.setEnabled(False)
+                else:
+                    edit_mesh_btn.setEnabled(True)
+                    delete_load_mesh_btn.setEnabled(True)
+                    delete_load_mesh_btn.setStyleSheet("background-color: red; color: white")
+                    change_parent_mesh_btn.setEnabled(True)
+                    solve_btn.setEnabled(True)
+                    latex_btn.setEnabled(False)
+                    post_processor_btn.setEnabled(False)
+                    delete_results_btn.setStyleSheet("")
+                    delete_results_btn.setEnabled(False)
+                    
+            def _manage_widget_enables_status_results():
+                if results_list_widget.currentRow() != -1:
+                    edit_mesh_btn.setEnabled(False)
+                    delete_load_mesh_btn.setStyleSheet("")
+                    delete_load_mesh_btn.setEnabled(False)
+                    change_parent_mesh_btn.setEnabled(False)
+                    latex_btn.setEnabled(True)
+                    post_processor_btn.setEnabled(True)
+                    delete_results_btn.setEnabled(True)
+                    delete_results_btn.setStyleSheet("background-color: red; color: white")
+                    load_list_widget.clearSelection()
+                    load_list_widget.setCurrentRow(-1)
+
+            def _connect_list_widgets():
+                if isinstance(load_list_widget, QListWidget):
+                    load_list_widget.currentRowChanged.connect(_manage_widget_enables_status_loads)
+                if isinstance(results_list_widget, QListWidget):
+                    results_list_widget.currentRowChanged.connect(_manage_widget_enables_status_results)
+
+            def _initiate_solver():
+                # należy pierw sprawdić walidację:
+                load_name = load_list_widget.currentItem().text().strip()
+                load_path = self.prj_directories["load_files"][load_name]
+                if not self.launch_load_mesh_editor(loads_path = load_path, solver_validation = True):
+                    return
+                if self.data_type == "symbolic":
+                    solver_args = {
+                        "mesh_json_pth": self.full_mesh_path,
+                        "load_mesh_json_pth": load_path,
+                        "mesh_topology": self.mesh_element_layout_type,
+                        "saving_directory": self.prj_directories["results"],
+                        "system_materials_dict": self.canvas.system_materials,
+                        "local_dict": sympy_LOCAL
+                    }
+                    dialog = SymSolverDialog(base_args = solver_args, icon_path = icon_path)
+                    dialog.exec()
+                    self.compose_prj_manager()
+                elif self.data_type == "numerical":
+                    QMessageBox.information(self, "SymFEA information", "Numerical solver is not implemented")
+                    return
+                else:
+                    QMessageBox.critical(self, "Data type ERROR", f"Unknown data type: {self.data_type}")
+                
+            def _get_sol_res_pth() -> None | str:
+                """
+                Returns full path of selected _res directory
+                """
+                item = results_list_widget.currentItem()
+                def ms_box():
+                    QMessageBox.critical(self, "Directory ERROR", "Could not find selected directory")
+                if not item:
+                    ms_box()
+                    return None
+                elif not item.text() in self.prj_directories["results_dirs"]:
+                    ms_box()
+                    return None
+                else:
+                    res_pth = self.prj_directories["results_dirs"][item.text()]
+                    if not os.path.isdir(res_pth):
+                        ms_box()
+                        return None
+                    else:
+                        return res_pth
+
+            def _get_file_list(dir_pth: str, prefix: str = "", suffix: str = "") -> list:
+                """
+                Returns lis of files in directory:
+                """
+                file_lst = []
+                all_file_lst = os.listdir(dir_pth)
+                for file_name in all_file_lst:
+                    if file_name.endswith(suffix):
+                        if prefix and file_name.startswith(prefix):
+                            file_lst.append(file_name)
+                        elif not prefix:
+                            file_lst.append(file_name)
+                        continue
+                return file_lst
+
+            def _get_resfile_pth(suffix: str, return_log: bool = False) -> None | str | tuple[None | str, str]:
+                """
+                Returns full path of "_LaTeX.json" | "_Smsh.json"
+                """
+                # pobieramy adres folderu:
+                res_path = _get_sol_res_pth()
+                base_name = os.path.basename(res_path).removesuffix("_res")
+                
+                # sprawdzam wszystkie pliki:
+                flag = True
+                err_log = ""
+                
+                res_file_list = _get_file_list(dir_pth=res_path, suffix=suffix)
+                if not res_file_list:
+                    err_log += f"• No '{suffix}' files found in the '{base_name}' directory.\n"
+                    flag = False
+                elif len(res_file_list) > 1:
+                    files_str = ", ".join(res_file_list)
+                    err_log += f"• Multiple '{suffix}' files found in the '{base_name}' directory: {files_str}.\n"
+                    
+                base_res_file_list = _get_file_list(dir_pth=res_path, prefix=base_name, suffix=suffix)
+                if len(base_res_file_list) > 1:
+                    err_log += f"• Multiple '{base_name}(...){suffix}' files found in the '{base_name}' directory.\n"
+                    flag = False
+                elif not base_res_file_list:
+                    # Unikamy dublowania błędu, jeśli w folderze w ogóle nie było plików z tym sufiksem
+                    if res_file_list:
+                        err_log += f"• No matching '{base_name}(...){suffix}' file found in the '{base_name}' directory.\n"
+                    flag = False
+
+                # Obsługa zwracania wyników i komunikatów:
+                if not flag:
+                    if return_log:
+                        return None, err_log
+                    QMessageBox.critical(self, "Directory Error", err_log.strip())
+                    return None
+
+                target_path = os.path.join(res_path, base_res_file_list[0])
+
+                if err_log:
+                    if return_log:
+                        return target_path, err_log
+                    QMessageBox.warning(self, "Directory Warning", err_log.strip())
+                    return target_path
+
+                return (target_path, "") if return_log else target_path
+
+            def _open_latex_viewer(post_proc_return: bool = False):
+                latex_pth, err_latex = _get_resfile_pth(suffix = "_LaTeX.json", return_log = True)
+                solution_pth, err_solution = _get_resfile_pth(suffix = "_Smsh.json", return_log = True)
+                full_err = f"{err_latex}{err_solution}".strip()
+                if post_proc_return:
+                    return {"latex": latex_pth,
+                            "solution": solution_pth,
+                            "file_logs": full_err}
+
+                def _run_dialog():
+                    dialog = LaTeXViewerDialog(parent = self, latex_json_pth = latex_pth, 
+                                               smsh_json_pth = solution_pth, sympy_local = sympy_LOCAL,
+                                               icon_path = icon_path)
+                    dialog.exec()
+
+                if not latex_pth and not solution_pth:
+                    QMessageBox.critical(self,
+                        "Missing Result Files",
+                        f"Unable to open the viewer due to the following errors:\n\n{full_err}")
+                    return
+                elif not full_err:
+                    _run_dialog()
+                else:
+                    QMessageBox.warning(self,
+                        "Result File Warning",
+                        f"Some issues were detected while loading result files:\n\n{full_err}")
+                    _run_dialog()
+
+            def _delete_res_directory():
+                res_dir = _get_sol_res_pth()
+                if not res_dir:
+                    return
+                res_name = os.path.basename(res_dir).removesuffix("_res")
+
+                msg_box = QMessageBox(self)
+                msg_box.setIcon(QMessageBox.Icon.Warning)
+                msg_box.setWindowTitle("Confirm Results Deletion")
+                msg_box.setText(f"Are you sure you want to delete the results for '{res_name}'?")
+                msg_box.setInformativeText(
+                    "The directory and all its contents will be permanently removed.\n"
+                    "This action cannot be undone and files will not be moved to the Recycle Bin."
+                )
+                msg_box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+                msg_box.setDefaultButton(QMessageBox.StandardButton.No)
+
+                if msg_box.exec() == QMessageBox.StandardButton.Yes:
+                    try:
+                        # 1. Próba usunięcia folderu (wraz z fallbackiem na pliki Read-Only)
+                        shutil.rmtree(
+                            res_dir,
+                            onexc=lambda func, path, _: (os.chmod(path, stat.S_IWRITE), func(path))
+                        )
+                        
+                        # 2. Aktualizacja słownika i widoku tylko jeśli usuwanie się powiodło
+                        self.prj_directories["results_dirs"].pop(res_name, None)
+                        self.compose_prj_manager()
+                        
+                    except PermissionError as e:
+                        QMessageBox.critical(
+                            self,
+                            "Access Denied",
+                            f"Could not delete '{res_name}' because a file or folder is currently in use.\n\n"
+                            f"Please close any programs (e.g. Excel, PDF viewer, File Explorer) using files inside this folder and try again.\n\n"
+                            f"Details: {e}"
+                        )
+                    except Exception as e:
+                        QMessageBox.critical(
+                            self,
+                            "Deletion Error",
+                            f"An unexpected error occurred while deleting '{res_name}':\n{e}"
+                        )
+
+            def _open_post_processor():
+                sol_dirs = _open_latex_viewer(post_proc_return=True)
+                if not sol_dirs or not sol_dirs.get("solution"):
+                    logs = sol_dirs.get("file_logs", "") if sol_dirs else ""
+                    QMessageBox.critical(self, "Could not find solution file", f"{logs}")
+                    return
+
+                solution_pth = sol_dirs["solution"]
+
+                # Wydobywanie siatki i siatki obciążeń
+                try:
+                    with open(solution_pth, "r", encoding="utf-8") as f:
+                        data = json.load(f)
+                except Exception as e:
+                    QMessageBox.critical(self, "Results directory reading error", f"Could not read JSON file:\n{e}")
+                    return
+
+                summary = data.get("solution_summary")
+                if not summary or "parent_mesh" not in summary or "load_mesh" not in summary:
+                    QMessageBox.critical(
+                        self, 
+                        "Results directory reading error", 
+                        "Could not locate mesh files associated with solution"
+                    )
+                    return
+
+                load_name = summary["load_mesh"]
+                mesh_name = summary["parent_mesh"]
+
+                if self.mesh_name != mesh_name:
+                    mesh_dump = os.path.join(self.prj_directories["main"], "mesh_dump")
+                    if os.path.exists(mesh_dump) and os.path.isdir(mesh_dump):
+                        mesh_list = os.listdir(mesh_dump)
+                        if mesh_name in mesh_list:
+                            found_mesh = (
+                                            'The parent mesh for "Solution" is not set as the active working mesh.\n'
+                                            'A matching mesh was found in the "mesh_dump" folder. How would you like to proceed?\n'
+                                            ' - Set it as the current mesh via the "Mesh Manager" dialog.\n'
+                                            ' - Assign it automatically as the project\'s working mesh.'
+                                        )
+
+                            dialog = ButtonsDialog(self,
+                                                    title = f"Invalid Load mesh - {load_name}",
+                                                    information_text = found_mesh,
+                                                    buttons_dict = {"Automatic assignment": True, "Close": False},
+                                                    info_txt_center = False, minimum_height = 150)
+                            dialog.exec()
+                            if dialog.return_val:
+                                prent_mesh_full_path = os.path.join(mesh_dump, mesh_name)
+                                # przenoszenie staren siatki:
+                                os.rename(self.full_mesh_path, os.path.join(mesh_dump, self.mesh_name))
+                                # przenoszenie nowej siatki:
+                                os.rename(prent_mesh_full_path, os.path.join(self.prj_directories["main"], mesh_name))
+                                self.compose_prj_manager()
+                            
+                            return
+
+                    QMessageBox.critical(self, "Invalid working projects mesh", f"Solution is assigned to '{mesh_name}'\n"
+                                         f"Projects current working mesh: {self.mesh_name}.\n"
+                                         "Working mesh can be reassigned via mesh manager dialog")
+                    return
+
+                if load_name.removesuffix("_Lmsh.json") not in self.prj_directories["load_files"]:
+                    QMessageBox.critical(
+                        self, 
+                        "Results directory reading error", 
+                        f"Could not locate load mesh file {load_name}\nin project directory"
+                    )
+                    return
+
+                try:
+                    flag = self.launch_load_mesh_editor(
+                        self.prj_directories["load_files"][load_name.removesuffix("_Lmsh.json")], 
+                        solver_validation=True
+                    )
+                    if not flag:
                         return
 
-                def load_parent_mesh_assignment():
-                    item = load_list_widget.currentItem()
-                    if item:
-                        loads_name = item.text()
-                        self.reasign_parent_mesh(self.prj_directories["load_files"][loads_name])
-                    else:
-                         QMessageBox.warning(self, "Cannot Reassign Load Mesh parent", 
-                                            "Load Mesh was not selected.\nChoose load mesh filename from \"==Loads==\" list.")
-                         
-                edit_mesh_btn = QPushButton("Edit selected load mesh")
-                change_parent_mesh_btn = QPushButton("Reassign parent mesh")
-                delete_load_mesh_btn = QPushButton("Delete Load Mesh")
-                delete_load_mesh_btn.setStyleSheet("background-color: red; color: white")
-                loads_lt.addWidget(edit_mesh_btn)
-                loads_lt.addWidget(change_parent_mesh_btn)
-                loads_lt.addWidget(delete_load_mesh_btn)
-                loads_lt.addStretch()
-                edit_mesh_btn.clicked.connect(load_mesh_prelauncher)
-                change_parent_mesh_btn.clicked.connect(load_parent_mesh_assignment)
-                delete_load_mesh_btn.clicked.connect(lambda: load_mesh_prelauncher(delete = True))
-                
+                    res_name = os.path.basename(solution_pth).removesuffix(".json")
+                    self.post_proc_directory_dict = sol_dirs
+                    self.go_to_postprocessor_page(
+                        mesh_name = mesh_name.removesuffix(".json"),
+                        load_msh_name = load_name.removesuffix(".json"),
+                        res_name = res_name
+                    )
+                except Exception as e:
+                    QMessageBox.critical(
+                        self, 
+                        "Mesh validation error", 
+                        f"Could not validate meshes associated with results:\n{e}"
+                    )
+
+
+            _connect_list_widgets()
+            edit_mesh_btn.clicked.connect(load_mesh_prelauncher)
+            change_parent_mesh_btn.clicked.connect(load_parent_mesh_assignment)
+            delete_load_mesh_btn.clicked.connect(lambda: load_mesh_prelauncher(delete = True))
+            solve_btn.clicked.connect(_initiate_solver)
+            latex_btn.clicked.connect(_open_latex_viewer)
+            delete_results_btn.clicked.connect(_delete_res_directory)
+            post_processor_btn.clicked.connect(_open_post_processor)   
+
     # Funkcja zmiany parent mesh:
     def reasign_parent_mesh(self, load_mesh_path):
         assigned_mesh_path, _ = QFileDialog.getOpenFileName(self, "Select mesh JSON file", "", "(*.json)")
@@ -975,7 +1478,6 @@ class MainWindow(QMainWindow):
                         "    \"mesh_type\": \"eg. Parallel_Beam_Approach\"\n"
                         "}")
 
-    
     # Funkcja assignowania wybranej siatki do projektu:
     def assign_selected_mesh_to_prj(self):
         assigned_mesh_path, _ = QFileDialog.getOpenFileName(self, "Select mesh JSON file", "", "(*.json)")
@@ -991,7 +1493,7 @@ class MainWindow(QMainWindow):
                 return
 
     # Funkcja sprawdzająca siatkę obciążeń:
-    def check_load_summary(self, loads_path):
+    def check_load_summary(self, loads_path) -> bool:
         # otwarcie pliku siatki obciążeń:
         try:
             with open(loads_path, "r", encoding = "utf-8") as load_mesh:
@@ -1006,7 +1508,7 @@ class MainWindow(QMainWindow):
             parent_mesh = self.old_load_mesh["load_summary"]["parent_mesh"]
             if not parent_mesh:
                 QMessageBox.critical(self, "Parent mesh not assigned",
-                                     f"Load mesh {load_name} does not have parent mesh assigned\n\n"
+                                     f"Load mesh '{load_name}' does not have parent mesh assigned\n\n"
                                      "Parent mesh can be reassigned via \"Reassign parent mesh\" dialog")
                 return False
             if parent_mesh.strip() != self.mesh_name:
@@ -1015,8 +1517,52 @@ class MainWindow(QMainWindow):
                 if os.path.exists(mesh_dump) and os.path.isdir(mesh_dump):
                     mesh_list = os.listdir(mesh_dump)
                     if parent_mesh in mesh_list:
-                        found_mesh = " - Parent mesh found in \"mesh_dump\" folder.\nChange current mesh for project via \"Mesh manager\" dialog"
-                QMessageBox.critical(self, "Invalid Load mesh",
+                        found_mesh = (
+                                        'The parent mesh for "Load Mesh" is not set as the active working mesh.\n'
+                                        'A matching mesh was found in the "mesh_dump" folder. How would you like to proceed?\n'
+                                        ' - Set it as the current mesh via the "Mesh Manager" dialog.\n'
+                                        ' - Assign it automatically as the project\'s working mesh.\n'
+                                        ' - Reassign the parent mesh in the Project Manager.\n'
+                                        ' - Automatically reassign the parent mesh for "Load Mesh" to the current active working mesh.'
+                                    )
+
+                        dialog = ButtonsDialog(self,
+                                               title = f"Invalid Load mesh - {load_name}",
+                                               information_text = found_mesh,
+                                               buttons_dict = {"Auto active mesh assignment": "active", 
+                                                               "Auto parent mesh assignment": "parent",
+                                                               "Close": False},
+                                               info_txt_center = False, minimum_height = 175)
+                        dialog.exec()
+                        if dialog.return_val == "active":
+                            prent_mesh_full_path = os.path.join(mesh_dump, parent_mesh)
+                            # przenoszenie staren siatki:
+                            os.rename(self.full_mesh_path, os.path.join(mesh_dump, self.mesh_name))
+                            # przenoszenie nowej siatki:
+                            os.rename(prent_mesh_full_path, os.path.join(self.prj_directories["main"], parent_mesh))
+                            self.compose_prj_manager()
+                        elif dialog.return_val == "parent":
+                            try:
+                                self.old_load_mesh["load_summary"]["parent_mesh"] = self.mesh_name
+                                summary = self.old_load_mesh["load_summary"]
+                                with open(loads_path, "w", encoding="utf-8") as f:
+                                    json.dump(self.old_load_mesh, f, indent=4, ensure_ascii=False)
+                                QMessageBox.information(self, "Parent mesh reassigned", 
+                                                        f"Load mesh - {os.path.basename(loads_path):}\n\n"
+                                                        "\"load_summary\": {\n"
+                                                        f"    \"load_name\": \"{summary["load_name"]}\",\n"
+                                                        f"--->\"parent_mesh\": \"{summary["parent_mesh"]}\",<---\n"
+                                                        f"    \"data_type\": \"{summary["data_type"]}\",\n"
+                                                        f"    \"mesh_type\": \"{summary["mesh_type"]}\"\n"
+                                                        "}")
+                            except Exception as e:
+                                QMessageBox.critical(self, "Parent mesh reassignment error",
+                                                     "Failed to reassign parent mesh, reason:\n"
+                                                     f"{e}")
+                        return False
+                            
+
+                QMessageBox.critical(self, f"Invalid Load mesh - {load_name}",
                                      f"Load Mesh parent mesh is not assigned as projects working mesh\n{found_mesh}")
                 return False
             else:
@@ -1047,22 +1593,33 @@ class MainWindow(QMainWindow):
             return False
 
     # Funkcja ładowania edytora siatki obciążeń:
-    def launch_load_mesh_editor(self, loads_path):
+    def launch_load_mesh_editor(self, loads_path, solver_validation: bool = False):
+        """
+        Dla walidacji solvera zwraca boola
+        """
         # Sprawdzenie czy siatka obciążeń jest poprawna:
         if self.check_load_summary(loads_path):
             # Sprawdzenie czy siatka jest poprawna i gotowa:
+            draw = False if solver_validation else True
             try:
-                self.canvas.unpack_mesh(mesh_dat = self.old_mesh, data_type = self.data_type, raporting = False)
+                self.canvas.unpack_mesh(mesh_dat = self.old_mesh, data_type = self.data_type, raporting = False, draw = draw)
             except Exception as e:
                 QMessageBox.critical(self, "ERROR", f"Failed to unpack mesh file for validation:\n{e}")
                 return
             if self.canvas.MASTER_validate(full_validation = False, float_converter = False, return_flag = True):
                 # odpalenie silnika:
-                if not self.LoadsCore.unpack_load_mesh():
+                if not self.LoadsCore.unpack_load_mesh(draw = draw):
                     return
                 # manager projektu podczas sprawdzania (check_mesh_summary) zapisał odpowiedni plik siatki, więc można nią wczytać
-                self.setWindowTitle(f"Mesh editor - ({self.mesh_name})")
-                self.go_to_load_mesher_page(load_name = os.path.basename(loads_path).removesuffix(".json"), parent_mesh = self.mesh_name.removesuffix(".json"))
+                if not solver_validation:
+                    self.setWindowTitle(f"Mesh editor - ({self.mesh_name})")
+                    self.go_to_load_mesher_page(load_name = os.path.basename(loads_path).removesuffix(".json"), parent_mesh = self.mesh_name.removesuffix(".json"))
+                    return
+                else:
+                    if not self.LoadsCore.MASTER_validate(full_validation = False, float_converter = False, return_flag = True):
+                        return False
+                    else:
+                        return True
             else:
                 print("cwelownia :)")
                 return
@@ -1086,8 +1643,8 @@ class MainWindow(QMainWindow):
             self.LoadsCore.draw_load_mesh()
 
     # wywoływanie dialogów:
-    def Load_open_canvas_settings(self):
-        dialog = CanvasOptionsDialog(self, self.canvas, load_mesh = True, LoadsCore = self.LoadsCore)
+    def Load_open_canvas_settings(self, post_proc: bool = False):
+        dialog = CanvasOptionsDialog(self, self.canvas, load_mesh = True, LoadsCore = self.LoadsCore, post_processor = post_proc)
         dialog.exec()
 
     def Load_open_new_loads_dialog(self):
@@ -1970,6 +2527,8 @@ class NodeLoadManager(QDialog):
 class ElementLoadManager(QDialog):
     def __init__(self, parent = None, canvas = None, LoadsCore = None, mode = "add", obj_id = None):
         super().__init__(parent)
+
+        t0 = time.perf_counter()
         
         self.MainWindow = parent
         self.canvas = canvas
@@ -2065,6 +2624,7 @@ class ElementLoadManager(QDialog):
         self.FuncCanvas.setMinimumHeight(200)
         self.FuncCanvas.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding) # (rozszerzaj się, rozszerzaj się)
         self.center_lt.addWidget(self.FuncCanvas)
+        t1 = time.perf_counter()
 
         # Prawy layout
         settings_label = QLabel("Canvas Settings")
@@ -2149,16 +2709,49 @@ class ElementLoadManager(QDialog):
         # generowanie reszty:
         self.build_intencityGUI()
         self.build_distributionGUI()
+
+        t2 = time.perf_counter()
+
         # dla edycji:
         if self.dialog_mode == "edit":
             if self.validate_inputs():
                 sym_dict = None if self.MainWindow.data_type != "symbolic" else self.LoadsCore.load_symbol_substitutes
-                self.Distribution_Class = FormulateDistribution(load_data = self.LoadsCore.element_loads[self.dict_id]["load_data"], sym_dict = sym_dict, sympy_local = sympy_LOCAL)
-                self.numerical_distribution = self.Distribution_Class.SymPy_dimensionless(numerical = True)
-                self.symbolic_distribution = self.Distribution_Class.SymPy_dimensionless()
+                self.Distribution_Class = FormulateDistribution(
+                    load_data=self.LoadsCore.element_loads[self.dict_id]["load_data"],
+                    sym_dict=sym_dict,
+                    sympy_local=sympy_LOCAL,
+                )
+
+                def _calc_both():
+                    num = self.Distribution_Class.SymPy_dimensionless(numerical=True)
+                    sym = self.Distribution_Class.SymPy_dimensionless()
+                    return num, sym
+
+                def _after_calcs():
+                    if self.thread_worker.error is not None:
+                        QMessageBox.critical(self, "Error", "An error occured during distribution calculations.")
+                        return
+                    self.numerical_distribution, self.symbolic_distribution = self.thread_worker.result
+                    if self.numerical_distribution is not None:
+                        self.compose_canvas()
+
+                self.thread_worker = SimpleThreadInitiate(_calc_both, parent=self)
+                self.thread_worker.finished.connect(_after_calcs)
+                self.thread_worker.start()
+
         # wywołanie ustawień canvasa:
-        self.compose_canvas()
-                
+        t3 = time.perf_counter()
+        if self.numerical_distribution is None:
+            QTimer.singleShot(30, self.compose_canvas)
+        t4 = time.perf_counter()
+
+        print(
+            f"Canvases: {(t1-t0)*1000:.0f} ms | "
+            f"Build GUI: {(t2-t1)*1000:.0f} ms | "
+            f"Validate+StartThread: {(t3-t2)*1000:.0f} ms | "
+            f"compose_canvas: {(t4-t3)*1000:.0f} ms"
+        )
+                        
     # ===================================
     # Funkcja ustawień canvasa:
     def canvas_settings(self):
@@ -2192,8 +2785,7 @@ class ElementLoadManager(QDialog):
         self.LoadsCanvas.axes.grid(linestyle = self.Grid_linestyleBox.currentText(), alpha = float(self.Grid_transparencyBox.currentText()), color = self.Grid_colorBox.currentText())
         self.LoadsCanvas.axes.set_xlabel(r"$\xi$", fontsize = self.text_sizeCanvas + 4)
         self.LoadsCanvas.axes.set_ylabel(rf"$q_{{{self.dict_id}}}(\xi)$", fontsize = self.text_sizeCanvas + 4)
-        self.LoadsCanvas.figure.set_layout_engine("constrained")
-        self.LoadsCanvas.draw()
+        self.LoadsCanvas.figure.subplots_adjust(left=0.14, right=0.96, top=0.94, bottom=0.14)
 
         # Ustawienia płótna wyłącznie pod wyświetlanie równania:
         self.FuncCanvas.axes.clear()
@@ -2432,53 +3024,94 @@ class ElementLoadManager(QDialog):
 
     # rysowanie obciążenia:
     def plot_distribution(self):
-        vis_dict = self.get_visual_dict(type = "thicc")
-        t_list = np.linspace(0, 1, self.Resolution)
+        if self.numerical_distribution is None:
+            return
+
+        load_entry = self.LoadsCore.element_loads[self.dict_id]
+        load_data = load_entry["load_data"]
+        vis_dict = self.get_visual_dict(type="thicc")
+        t_list = np.linspace(0.0, 1.0, self.Resolution)
+
         sym_key = "distributed_load" if self.MainWindow.data_type == "symbolic" else None
-        scalator = -1 if self.LoadsCore.validate_val(val = self.LoadsCore.element_loads[self.dict_id]["load_data"]["base_intensity"], sym_key = sym_key) <= 0 else 1
-        if self.LoadsCore.element_loads[self.dict_id]["load_data"]["type"] == "piecewise_linear":
-            x_list_float = []
-            z_list_float = []
-            for p_dict in self.LoadsCore.element_loads[self.dict_id]["load_data"]["points"]:
-                t = self.LoadsCore.validate_val(val = p_dict["t"], sym_key = "dimensionless")
-                val = self.LoadsCore.validate_val(val = p_dict["val"], sym_key = "dimensionless") * scalator
-                x_list_float.append(t)
-                z_list_float.append(val)
-                self.write_text(x = t, z = val, text = "+")
-            plot = self.LoadsCanvas.axes.plot(x_list_float, z_list_float, 
-                                            linestyle = vis_dict["linestyle"], 
-                                            linewidth = vis_dict["linewidth"], 
-                                            color = vis_dict["color"], 
-                                            alpha = vis_dict["alpha"])
-        # generowanie kratkowania:
-        x_list_float = []
-        z_list_float = []
-        # pobranie symbolu zmiennej, zakładamy że jest jeden symbol xi_e
-        xi_e = None
-        for s in self.numerical_distribution.free_symbols:
-            if s.name == "xi_e":
-                xi_e = s
+        base_val = self.LoadsCore.validate_val(
+            val=load_data["base_intensity"],
+            sym_key=sym_key,
+        )
+        scalator = -1 if base_val <= 0 else 1
 
-        for i, xi in enumerate(t_list):      
-            z_val = float(self.numerical_distribution.subs(xi_e, xi) if xi_e is not None else self.numerical_distribution) * scalator
-            x_list_float.append(xi)
-            z_list_float.append(z_val)
+        if load_data["type"] == "piecewise_linear":
+            px_list = []
+            pz_list = []
+            for p_dict in load_data["points"]:
+                t = self.LoadsCore.validate_val(val=p_dict["t"], sym_key="dimensionless")
+                val = self.LoadsCore.validate_val(val=p_dict["val"], sym_key="dimensionless") * scalator
+                px_list.append(t)
+                pz_list.append(val)
+                self.write_text(x=t, z=val, text="+")
+            self.LoadsCanvas.axes.plot(
+                px_list,
+                pz_list,
+                linestyle=vis_dict["linestyle"],
+                linewidth=vis_dict["linewidth"],
+                color=vis_dict["color"],
+                alpha=vis_dict["alpha"],
+            )
+
+        # Szybkie obliczenie wartości bez .subs() w pętli:
+        xi_e = next((s for s in self.numerical_distribution.free_symbols if s.name == "xi_e"), None)
+        if xi_e is not None:
+            f_num = sp.lambdify(xi_e, self.numerical_distribution, modules="numpy")
+            z_arr = np.asarray(f_num(t_list), dtype=float)
+            if z_arr.ndim == 0:
+                z_arr = np.full_like(t_list, float(z_arr))
+        else:
+            z_arr = np.full_like(t_list, float(self.numerical_distribution))
+
+        z_arr = z_arr * scalator
+        x_list_float = t_list.tolist()
+        z_list_float = z_arr.tolist()
+
+        # Generowanie kratkowania (wszystkie strzałki w jednym wywołaniu plot()):
+        hatch_vis = self.get_visual_dict(type="hatch")
+        hx, hz = [], []
+        for i, (xi, z_val) in enumerate(zip(t_list, z_arr)):
             if xi in (0.0, 1.0) or i % self.hatch_d == 0:
-                theta = -np.pi / 2 if z_val < 0 else np.pi / 2
-                self.draw_arrow(length = np.abs(z_val), base_point = [xi, 0.0], theta = theta, type = "hatch")
+                length = abs(z_val)
+                sign = -1.0 if z_val < 0 else 1.0
+                # linia strzałki
+                hx.extend([xi, xi, np.nan])
+                hz.extend([0.0, z_val, np.nan])
+                # grot strzałki
+                dx = length / 35.0
+                dy = sign * (length / 10.0)
+                hx.extend([xi - dx, xi, xi + dx, np.nan])
+                hz.extend([z_val - dy, z_val, z_val - dy, np.nan])
 
-        # rysowanie jeśli jest to wielomian
-        if self.LoadsCore.element_loads[self.dict_id]["load_data"]["type"] == "polynomial_bezier":
-            plot = self.LoadsCanvas.axes.plot(x_list_float, z_list_float, 
-                                            linestyle = vis_dict["linestyle"], 
-                                            linewidth = vis_dict["linewidth"], 
-                                            color = vis_dict["color"], 
-                                            alpha = vis_dict["alpha"])
-        
-        # zapisywanie punktów
-        self.LoadsCore.element_loads[self.dict_id]["drawing_points"] = {"x": x_list_float, "z": z_list_float}
-    
+        if hx:
+            self.LoadsCanvas.axes.plot(
+                hx,
+                hz,
+                linestyle=hatch_vis["linestyle"],
+                linewidth=hatch_vis["linewidth"],
+                color=hatch_vis["color"],
+                alpha=hatch_vis["alpha"],
+            )
+
+        # Rysowanie jeśli jest to wielomian:
+        if load_data["type"] == "polynomial_bezier":
+            self.LoadsCanvas.axes.plot(
+                x_list_float,
+                z_list_float,
+                linestyle=vis_dict["linestyle"],
+                linewidth=vis_dict["linewidth"],
+                color=vis_dict["color"],
+                alpha=vis_dict["alpha"],
+            )
+
+        # Zapisywanie punktów:
+        load_entry["drawing_points"] = {"x": x_list_float, "z": z_list_float}
         return
+    
     # ===================================
     
     # Funkcja refreshująca
@@ -4532,7 +5165,7 @@ class LoadsVisualOBJ_editor(QDialog):
             widget_type = QLineEdit() if property_name == "load_scale" else QComboBox()
             new_widget = DialogTools.makeLayout1(self.main_v_lt, widget_type, QHBoxLayout(),
                                                  prop_dict["label"], prop_dict["list"], font_size = 10,
-                                                 set_widgetItem = initail_params[property_name])
+                                                 set_widgetCurrentItem = initail_params[property_name])
             self.active_params[property_name]["widget"] = new_widget
 
         self.selection_btn = QPushButton("Hide selection")
@@ -4679,6 +5312,28 @@ class LoadMeshEditorCore:
         self.canvas = canvas
         # self.MainWindow.old_load_mesh
 
+    # Czyszczenie dnych przy wyśściu
+    def delete_loadseditor_data(self):
+        def delete_except(item_f, name = ""):
+            try:
+                item = item_f() if callable(item_f) else item_f
+                del item
+                print(f"dleted: {name}")
+            except Exception as e:
+                print(f"Couldnt delete: {name}\n {e}")
+        
+        delete_except(lambda: self.MainWindow.old_load_mesh, "imported load mesh JSON")
+        delete_except(lambda: self.load_summary, "load summary")
+        delete_except(lambda: self.node_loads, "node loads")
+        delete_except(lambda: self.element_loads, "element loads")
+        delete_except(lambda: self.region_loads, "region loads")
+        delete_except(lambda: self.load_symbol_substitutes, "load symbol substitutes")
+        delete_except(lambda: self.usersOBJ_visuals, "user visuals")
+        delete_except(lambda: self.LoadsVisaul_dict, "load canvas settings")
+        delete_except(lambda: self.drawn_loadOBJ, "drawn load objects")
+        self.canvas.delete_mesheditor_data()
+
+    
     # Funkcja dobierania nazwy klucza:
     def generate_unique_key(self, obj_dict, base_id):
         key = str(base_id)
@@ -4795,7 +5450,7 @@ class LoadMeshEditorCore:
         return
 
     # Funkcja wczytania siatki:
-    def unpack_load_mesh(self):
+    def unpack_load_mesh(self, draw: bool =True):
         try:
             # wczytytanie summary:
             self.load_summary = self.MainWindow.old_load_mesh["load_summary"]
@@ -4822,9 +5477,10 @@ class LoadMeshEditorCore:
             self.drawn_loadOBJ = {"node":{}, "element":{}, "region":{}}
             self.drawnSelection_OBJ = None
             # rysowanie:
-            self.draw_load_mesh()
-            # generowanie list:
-            self.generate_load_lists(True, True, True)
+            if draw:
+                self.draw_load_mesh()
+                # generowanie list:
+                self.generate_load_lists(True, True, True)
             return True
         except Exception as e:
             QMessageBox.critical(self.MainWindow, "Critical load mesh extraction error",
@@ -4884,18 +5540,13 @@ class LoadMeshEditorCore:
             info_txt += "*the data was erased from programs running memory, no load file was modified*\n\nProceed to work with load mesh file?"
             dialog = ButtonsDialog(self.MainWindow, title = "Load Mesh Generation ERROR", 
                                    information_text = info_txt,
-                                   buttons_dict = {"Go back to project manager" : False,
+                                   buttons_dict = {"Back to Project Manager" : False,
                                                    "Proceed": True})
             dialog.exec()
             if dialog.return_val:
                 self.draw_load_mesh()
             else:
                 self.MainWindow.go_to_project_page()
-
-
-
-
-
 
         self.canvas.draw()
 
@@ -5655,9 +6306,16 @@ class LoadMeshEditorCore:
                                  "Corrupted load mesh cannot be converted to numerical format")
 
         # Wwołanie dialogu:
-        dialog = ListReportLog(self.MainWindow, title = "Load Mesh validation", label_text = "validation log:", display_list = master_log, minimum_width = 500, minimum_height = 600)
-        dialog.exec()
+        def _raport_log():
+            dialog = ListReportLog(self.MainWindow, title = "Load Mesh validation", label_text = "validation log:", display_list = master_log, minimum_width = 500, minimum_height = 600)
+            dialog.exec()
+
+        if not return_flag:
+            _raport_log()
+
         if return_flag:
+            if not master_flag:
+                _raport_log()
             return master_flag
         return
 
@@ -5967,6 +6625,18 @@ class LoadMeshEditorCore:
                             float_region_loads[load_id]["load_data"] = {}
                         try:
                             for load_param, load_val in load_dict["load_data"].items():
+
+                                if load_param == "direction":
+                                    if load_val in {"at_angle", "factor_xz"}:
+                                        if full_validation:
+                                            log.append(f" - checking: direction preset: {load_val} is supported")
+                                        if float_converter:
+                                            float_region_loads[load_id]["load_data"][load_param] = load_val
+                                    else:
+                                        flag = False
+                                        log.append(f"ERROR - Load id {load_id}: direction: {load_val} is NOT supported")
+                                    continue
+                                        
                                 if load_param == "projection_func":
                                     if load_val in {"cosinusoidal", "linear", "hyperbolic"}:
                                         if full_validation:
@@ -6391,10 +7061,11 @@ class SaveAsDialog(QDialog):
 # Dialog okna wedycji parametrów canvas
 # ======================================== EDYTOR SIATKI
 class CanvasOptionsDialog(QDialog):
-    def __init__(self, parent = None, canvas = None, load_mesh = False, LoadsCore = None):
+    def __init__(self, parent = None, canvas = None, load_mesh = False, LoadsCore = None, post_processor: bool = False):
         super().__init__(parent)
         self.canvas = canvas # referencja do płótna
         self.load_mesh_flag = load_mesh
+        self.post_processor_flag = post_processor
         self.MainWindow = parent
         self.LoadsCore = LoadsCore
         if self.load_mesh_flag:
@@ -6511,7 +7182,8 @@ class CanvasOptionsDialog(QDialog):
         self.Form_layout_2.addRow(self.alpha_F['label'], self.alpha_F['val'])
         self.Form_layout_2.addRow(self.thinn_F['label'], self.thinn_F['val'])
         self.Form_layout_2.addRow(self.thicc_F['label'], self.thicc_F['val'])
-        self.Form_layout_2.addRow(self.selection_marker_size['label'], self.selection_marker_size['val'])
+        if not self.post_processor_flag:
+            self.Form_layout_2.addRow(self.selection_marker_size['label'], self.selection_marker_size['val'])
 
     # Zapisywanie zmian:
     def apply_changes(self):
@@ -6540,6 +7212,10 @@ class CanvasOptionsDialog(QDialog):
 
         # zapisanie ustawień siatki obciążeń (walidacja wewnątrz funkcji)
         self.save_loads_dicts()
+
+        # dla post:
+        if self.post_processor_flag:
+            post_processor.PostCore.manage_canvas_layers()
 
     # narzędzie do robienia combobox_lt:
     def make_combobox_lt(self, parent_lt = None, label_txt = "", list = [], current_item = None):
@@ -6610,15 +7286,18 @@ class CanvasOptionsDialog(QDialog):
         self.Load_textBOX_transparency = self.make_combobox_lt(left_lt, "Load mesh - textBOX_transparency: ", 
                                                     ["0", "0.1", "0.25", "0.5", "0.6", "0.75", "1.0"],
                                                     current_item = str(self.LoadsCore.LoadsVisaul_dict["textBOX_transparency"]))
-        self.Load_selection_thickness = self.make_combobox_lt(left_lt, "Load mesh - selection thickness: ", 
-                                                    ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "12", "14", "16"],
-                                                    current_item = str(self.LoadsCore.LoadsVisaul_dict["selection_thickness"]))
-        self.Load_selection_color = self.make_combobox_lt(left_lt, "Load mesh - selection color: ", 
-                                                    ["black", "blue", "green", "red", "gray", "pink"],
-                                                    current_item = str(self.LoadsCore.LoadsVisaul_dict["selection_color"]))
-        self.Load_selection_transparency = self.make_combobox_lt(left_lt, "Load mesh - selection transparency: ", 
+
+        if not self.post_processor_flag:
+            self.Load_selection_thickness = self.make_combobox_lt(left_lt, "Load mesh - selection thickness: ", 
+                                                        ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "12", "14", "16"],
+                                                        current_item = str(self.LoadsCore.LoadsVisaul_dict["selection_thickness"]))
+            self.Load_selection_color = self.make_combobox_lt(left_lt, "Load mesh - selection color: ", 
+                                                        ["black", "blue", "green", "red", "gray", "pink"],
+                                                        current_item = str(self.LoadsCore.LoadsVisaul_dict["selection_color"]))
+            self.Load_selection_transparency = self.make_combobox_lt(left_lt, "Load mesh - selection transparency: ", 
                                                     ["0", "0.1", "0.25", "0.5", "0.75", "1.0"],
                                                     current_item = str(self.LoadsCore.LoadsVisaul_dict["selection_transparency"]))
+        
         self.Load_region_transparency = self.make_combobox_lt(left_lt, "Load mesh - Region load transparency: ", 
                                                     ["0", "0.1", "0.25", "0.5", "0.75", "1.0"],
                                                     current_item = str(self.LoadsCore.LoadsVisaul_dict["region_transparency"]))
@@ -6699,9 +7378,11 @@ class CanvasOptionsDialog(QDialog):
             self.LoadsCore.LoadsVisaul_dict["text_color"] = self.Load_text_color.currentText()
             self.LoadsCore.LoadsVisaul_dict["text_transparency"] = float(self.Load_text_transparency.currentText())
             self.LoadsCore.LoadsVisaul_dict["textBOX_transparency"] = float(self.Load_textBOX_transparency.currentText())
-            self.LoadsCore.LoadsVisaul_dict["selection_thickness"] = float(self.Load_selection_thickness.currentText())
-            self.LoadsCore.LoadsVisaul_dict["selection_color"] = self.Load_selection_color.currentText()
-            self.LoadsCore.LoadsVisaul_dict["selection_transparency"] = float(self.Load_selection_transparency.currentText())
+            if not self.post_processor_flag:
+                self.LoadsCore.LoadsVisaul_dict["selection_thickness"] = float(self.Load_selection_thickness.currentText())
+                self.LoadsCore.LoadsVisaul_dict["selection_color"] = self.Load_selection_color.currentText()
+                self.LoadsCore.LoadsVisaul_dict["selection_transparency"] = float(self.Load_selection_transparency.currentText())
+
             self.LoadsCore.LoadsVisaul_dict["region_transparency"] = float(self.Load_region_transparency.currentText())
 
             self.LoadsCore.LoadsVisaul_dict["simplified_element_linestyle"] = self.simple_linestyle.currentText()
@@ -6711,10 +7392,12 @@ class CanvasOptionsDialog(QDialog):
             self.LoadsCore.LoadsVisaul_dict["simplified_node_size"] = float(self.simple_node_size.currentText())
             self.LoadsCore.LoadsVisaul_dict["simplified_label_size"] = float(self.simple_label_size.currentText())
             self.LoadsCore.LoadsVisaul_dict["draw_labels"] = self.simple_draw_label.currentText()
-            self.LoadsCore.draw_load_mesh()
-            if self.canvas.simple_mesh_flag:
+    
+            if self.canvas.simple_mesh_flag and not self.post_processor_flag:
                 self.canvas.clear_mesh()
                 self.canvas.draw_simple_mesh()
+                self.LoadsCore.draw_load_mesh()
+            elif not self.post_processor_flag:
                 self.LoadsCore.draw_load_mesh()
             self.LoadsCore.usersOBJ_visuals["canvas_settings"] = copy.deepcopy(self.LoadsCore.LoadsVisaul_dict)
             return
@@ -6722,12 +7405,15 @@ class CanvasOptionsDialog(QDialog):
             return
 
     def refresh_canvas(self):
+        if self.post_processor_flag:
+            post_processor.PostCore.manage_canvas_layers()
+            return
         self.canvas.clear_mesh()
-        self.apply_changes()
         if self.load_mesh_flag:
             self.MainWindow.mesh_display_theme_btn.setText("Mesh theme - classic")
             self.LoadsCore.draw_load_mesh()
-        self.canvas.draw_mesh()
+        Raport_dialog = False if self.load_mesh_flag else True
+        self.canvas.draw_mesh(Raport_dialog = Raport_dialog)
 
     def close_save_dialog(self):
             self.apply_changes()
@@ -8453,6 +9139,265 @@ class EditElementDialog(QDialog):
 
 
 # ========================================
+# Dialog dyskretyzacji elementu
+# ======================================== EDYTOR SIATKI
+class DiscretizateElementDialog(QDialog):
+    def __init__(self, parent = None, canvas = None):
+        super().__init__(parent)
+        self.canvas = canvas
+        self.MainWindow = parent
+
+        self.setWindowTitle("Discretizate Element")
+        self.setModal(True)
+
+        main_lt = QVBoxLayout(self)
+        bottom_lt = QHBoxLayout()
+        self.middle_lt = QVBoxLayout()
+        label = QLabel("Discretizate Element")
+        DialogTools.widget_font_resize(label, 14, False)
+
+        el_id_lt = QHBoxLayout()
+        self.el_id_line = DialogTools.makeLayout2(parent_lt = el_id_lt,
+                                                  add_stretch = False,
+                                                  sub_layout = QHBoxLayout(),
+                                                  widget = QLineEdit(),
+                                                  label_txt = "Element ID: ")
+        load_id_btn = QPushButton("Load element ID")
+        load_id_btn.clicked.connect(self.Make_GUI)
+        el_id_lt.addWidget(load_id_btn)
+
+        main_lt.addWidget(label)
+        main_lt.addLayout(el_id_lt)
+        main_lt.addLayout(self.middle_lt)
+        main_lt.addStretch()
+        main_lt.addWidget(DialogTools.create_separator())
+        main_lt.addLayout(bottom_lt)
+
+        self.apply_btn = QPushButton("Apply Changes")
+        close_btn = QPushButton("Close")
+
+        bottom_lt.addWidget(self.apply_btn)
+        bottom_lt.addWidget(close_btn)
+
+        self.apply_btn.setEnabled(False)
+
+        self.apply_btn.clicked.connect(self.apply_changes)
+        close_btn.clicked.connect(self.close_dialog)
+
+    def Make_GUI(self):
+        DialogTools.clearLayout(self.middle_lt)
+        self.apply_btn.setEnabled(False)
+
+        try:
+            e_id = int(self.el_id_line.text())
+            DialogTools.setStyleSheet(self.el_id_line, "")
+            if e_id not in self.canvas.elements:
+                QMessageBox.critical(self, "Invalid Element ID", f"Element ID: {e_id} not found in mesh.")
+                DialogTools.setStyleSheet(self.el_id_line, "red;white")
+                return
+        except Exception as e:
+            QMessageBox.critical(self, "Invalid element ID", "Element ID must be an integer number")
+            DialogTools.setStyleSheet(self.el_id_line, "red;white")
+            return
+
+        params_label = QLabel(f"Element ID {e_id} params:")
+        DialogTools.widget_font_resize(params_label, 12, False)
+        self.middle_lt.addWidget(params_label)
+
+        element_dict = self.canvas.elements[e_id]
+
+        sub_params_lt = QVBoxLayout()
+        self.middle_lt.addLayout(sub_params_lt)
+
+        for param_name, param_val in element_dict.items():
+            DialogTools.makeLayout1(parent_lt = sub_params_lt,
+                                    sub_layout = QHBoxLayout(),
+                                    widget = QLabel(),
+                                    label_txt = param_name,
+                                    set_widgetCurrentItem = str(param_val),
+                                    return_widget = False)
+            
+        self.div_factor = DialogTools.makeLayout2(parent_lt = self.middle_lt,
+                                                  sub_layout = QHBoxLayout(),
+                                                  label_txt = "Discretization factor: ",
+                                                  widget = QLineEdit())
+
+        self.apply_btn.setEnabled(True)
+    
+    def apply_changes(self):
+        # 1. Walidacja współczynnika podziału (n_div)
+        try:
+            n_div = int(self.div_factor.text())
+            if n_div < 2:
+                raise ValueError("Division factor must be >= 2")
+            DialogTools.setStyleSheet(self.div_factor, "")
+        except ValueError:
+            QMessageBox.critical(
+                self,
+                "Invalid division factor",
+                "Division factor must be an integer number greater than or equal to 2."
+            )
+            DialogTools.setStyleSheet(self.div_factor, "red;white")
+            return
+
+        main_e_id = int(self.el_id_line.text())
+        if main_e_id not in self.canvas.elements:
+            QMessageBox.critical(self, "Invalid Element ID", f"Element ID: {main_e_id} not found in mesh.")
+            return
+
+        main_el_dict = self.canvas.elements[main_e_id]
+        node_1_id = main_el_dict["node_1_id"]
+        node_2_id = main_el_dict["node_2_id"]
+
+        if node_1_id not in self.canvas.nodes or node_2_id not in self.canvas.nodes:
+            QMessageBox.critical(
+                self,
+                "Missing nodes",
+                f"Nodes {node_1_id} or {node_2_id} associated with element {main_e_id} not found in mesh."
+            )
+            return
+
+        node_1 = self.canvas.nodes[node_1_id]
+        node_2 = self.canvas.nodes[node_2_id]
+
+        x1 = node_1["coordinates"]["X"]
+        z1 = node_1["coordinates"]["Z"]
+        x2 = node_2["coordinates"]["X"]
+        z2 = node_2["coordinates"]["Z"]
+
+        # Wyznaczenie początkowych wolnych ID dla nowych węzłów i elementów
+        next_node_id = max(self.canvas.nodes.keys()) + 1 if self.canvas.nodes else 1
+        next_el_id = max(self.canvas.elements.keys()) + 1 if self.canvas.elements else 1
+
+        # Domyślne więzy dla nowych węzłów pośrednich (wszystkie swobodne)
+        default_constraint = {dof: False for dof in node_1["constraint"].keys()}
+
+        # Dobór szablonu wizualnego dla nowych (wolnych) węzłów:
+        # jeśli node_1 lub node_2 jest wolny (3x False) -> kopiujemy jego nodeOBJ_visuals,
+        # w przeciwnym razie bierzemy domyślny 'Free' z self.canvas.support_type
+        is_node_1_free = not any(node_1["constraint"].values())
+        is_node_2_free = not any(node_2["constraint"].values())
+
+        if is_node_1_free and node_1_id in self.canvas.nodeOBJ_visuals:
+            free_node_visual_template = copy.deepcopy(self.canvas.nodeOBJ_visuals[node_1_id])
+        elif is_node_2_free and node_2_id in self.canvas.nodeOBJ_visuals:
+            free_node_visual_template = copy.deepcopy(self.canvas.nodeOBJ_visuals[node_2_id])
+        else:
+            free_node_visual_template = {
+                "support_type": "Free",
+                "visual_parameters": copy.deepcopy(self.canvas.support_type["Free"]["v_params"])
+            }
+        edge_node_visuals = copy.deepcopy(free_node_visual_template)
+        no_label_params = {
+                'x_offset': 0.05,
+                'z_offset': 0.05,
+                'font_size': 8,
+                'color' : "black",
+                'transparency' : 0
+        }
+        free_node_visual_template.update({"label": no_label_params})
+
+
+        # 2. Tworzenie (n_div - 1) nowych węzłów pośrednich + ich słowników wizualnych
+        new_node_ids = []
+
+        if self.canvas.data_type == "symbolic":
+            dx_sym = f"(({x2}) - ({x1})) / {n_div}"
+            dz_sym = f"(({z2}) - ({z1})) / {n_div}"
+
+            for i in range(1, n_div):
+                coord_x = f"({x1}) + {i} * ({dx_sym})"
+                coord_z = f"({z1}) + {i} * ({dz_sym})"
+
+                self.canvas.nodes[next_node_id] = {
+                    "id": next_node_id,
+                    "constraint": default_constraint.copy(),
+                    "coordinates": {
+                        "X": coord_x,
+                        "Z": coord_z
+                    }
+                }
+                self.canvas.nodeOBJ_visuals[next_node_id] = copy.deepcopy(free_node_visual_template)
+                new_node_ids.append(next_node_id)
+                next_node_id += 1
+        else:
+            try:
+                x1_f, z1_f = float(x1), float(z1)
+                x2_f, z2_f = float(x2), float(z2)
+            except ValueError:
+                QMessageBox.critical(
+                    self,
+                    "Coordinate error",
+                    "Cannot convert node coordinates to float in numerical mode."
+                )
+                return
+
+            dx = (x2_f - x1_f) / n_div
+            dz = (z2_f - z1_f) / n_div
+
+            for i in range(1, n_div):
+                self.canvas.nodes[next_node_id] = {
+                    "id": next_node_id,
+                    "constraint": default_constraint.copy(),
+                    "coordinates": {
+                        "X": x1_f + i * dx,
+                        "Z": z1_f + i * dz
+                    }
+                }
+                if i == 1:
+                    self.canvas.nodeOBJ_visuals[next_node_id] = copy.deepcopy(edge_node_visuals)
+                elif i == n_div:
+                    self.canvas.nodeOBJ_visuals[next_node_id] = copy.deepcopy(edge_node_visuals)
+                else:
+                    self.canvas.nodeOBJ_visuals[next_node_id] = copy.deepcopy(free_node_visual_template)
+                new_node_ids.append(next_node_id)
+                next_node_id += 1
+
+        # 3. Tworzenie łańcucha węzłów: [node_1_id, new_1, ..., new_(n-1), node_2_id]
+        chain_nodes = [node_1_id] + new_node_ids + [node_2_id]
+
+        # 4. Aktualizacja oryginalnego elementu oraz dodanie pozostałych (n_div - 1) elementów
+        #    wraz z kopiami self.canvas.elementOBJ_visuals[main_e_id]
+        template_el = copy.deepcopy(main_el_dict)
+        template_el_visual = copy.deepcopy(self.canvas.elementOBJ_visuals[main_e_id])
+        template_in_el_visual = copy.deepcopy(template_el_visual)
+        template_in_el_visual["label"] = {
+                                            'x_offset': 0.1,
+                                            'z_offset': 0.1,
+                                            'font_size': 6,
+                                            'color' : "grey",
+                                            'transparency' : 0
+                                            }
+
+        # Pierwszy odcinek nadpisuje istniejący main_e_id (jego elementOBJ_visuals już istnieje)
+        self.canvas.elements[main_e_id]["node_1_id"] = chain_nodes[0]
+        self.canvas.elements[main_e_id]["node_2_id"] = chain_nodes[1]
+
+        # Kolejne odcinki dostają nowe ID oraz kopie danych i parametrów wizualnych
+        for i in range(1, n_div):
+            new_el = copy.deepcopy(template_el)
+            if "id" in new_el:
+                new_el["id"] = next_el_id
+            new_el["node_1_id"] = chain_nodes[i]
+            new_el["node_2_id"] = chain_nodes[i + 1]
+
+            self.canvas.elements[next_el_id] = new_el
+            if i == 1:
+                self.canvas.elementOBJ_visuals[next_el_id] = copy.deepcopy(template_el_visual)
+            elif i == n_div:
+                self.canvas.elementOBJ_visuals[next_el_id] = copy.deepcopy(template_el_visual)
+            else:
+                self.canvas.elementOBJ_visuals[next_el_id] = copy.deepcopy(template_in_el_visual)
+            next_el_id += 1
+
+        # 5. Odświeżenie siatki na canvasie
+        self.canvas.draw_mesh()
+
+    def close_dialog(self):
+        self.accept()
+
+
+# ========================================
 # Dialog Edycji Symboli
 # ======================================== EDYTOR SIATKI
 class SymbolSubstitutesDialog(QDialog):
@@ -8577,13 +9522,9 @@ class SymbolSubstitutesDialog(QDialog):
         Delete_symbol_btn.setStyleSheet("background-color: red; color: white;")
         self.edit_v_layout.addWidget(Delete_symbol_btn)
         # Blok ustalania listy dostępnych symboli:
-        available_symbols_list = []
-        if self.symbol_type_box.currentText() in self.symbols_dict:
-            for sym_name in self.symbols_dict[self.symbol_type_box.currentText()].keys():
-                available_symbols_list.append(sym_name)
-        # Tworzenie słownika aby nie było afery
-        else:
-            self.symbols_dict[self.symbol_type_box.currentText()] = {}
+        current_role = self.symbol_type_box.currentText()
+        role_dict = self.symbols_dict.get(current_role, {})
+        available_symbols_list = sorted(role_dict.keys(), key=str.lower)
         # Komunikat o braku symboli:
         if not available_symbols_list:
             edit_h_layout.addWidget(QLabel(f"No {self.symbol_type_box.currentText()} role symbols detected"))
@@ -8594,8 +9535,11 @@ class SymbolSubstitutesDialog(QDialog):
         self.selected_symbol_box.addItems(available_symbols_list)
         # Funkcja przypisania wartości:
         def assign_sym_val():
-            if self.selected_symbol_box.currentText() in self.symbols_dict[self.symbol_type_box.currentText()]:
-                self.symbol_edit_val_line.setText(f"{self.symbols_dict[self.symbol_type_box.currentText()][self.selected_symbol_box.currentText()]}")
+            current_role = self.symbol_type_box.currentText()
+            current_sym = self.selected_symbol_box.currentText()
+            role_dict = self.symbols_dict.get(current_role, {})
+            if current_sym in role_dict:
+                self.symbol_edit_val_line.setText(f"{role_dict[current_sym]}")
                 try:
                     float(self.symbol_edit_val_line.text())
                     self.symbol_edit_val_line.setStyleSheet("background-color: white; color: black;")
@@ -8677,7 +9621,7 @@ class SymbolSubstitutesDialog(QDialog):
                                             "This setup assumes that 'z_symbol' and your custom symbol (yourSymbol_x) are existing length symbols with valid float values.")
                         return False
                     # Sprawdzenie duplikatów:
-                    if sym_name in self.symbols_dict[self.symbol_type_box.currentText()]:
+                    if sym_name in self.symbols_dict.get(self.symbol_type_box.currentText(), {}):
                         QMessageBox.warning(self,
                                     "Invalid symbol name",
                                     f"Provided symbol name \"{sym_name}\" is already present in {self.symbol_type_box.currentText()} dictionary")
@@ -8724,14 +9668,16 @@ class SymbolSubstitutesDialog(QDialog):
             sym_val = self.new_symbol_val_line.text()
             sym_val = val_checker(sym_line, sym_val, new_sym, self.new_symbol_line, self.new_symbol_val_line)
             if sym_val is not None:
-                self.symbols_dict[self.symbol_type_box.currentText()][sym_line.strip()] = sym_val
+                role = self.symbol_type_box.currentText()
+                self.symbols_dict.setdefault(role, {})[sym_line.strip()] = sym_val
                 self.refresh_GUI()
         else:
             sym_line = self.selected_symbol_box.currentText()
             sym_val = self.symbol_edit_val_line.text()
             sym_val = val_checker(sym_line, sym_val, new_sym, self.selected_symbol_box, self.symbol_edit_val_line)
             if sym_val is not None:
-                self.symbols_dict[self.symbol_type_box.currentText()][sym_line.strip()] = sym_val
+                role = self.symbol_type_box.currentText()
+                self.symbols_dict.setdefault(role, {})[sym_line.strip()] = sym_val
                 self.refresh_GUI()
 
     # Funkcja usuwania symbolu:
@@ -8743,7 +9689,10 @@ class SymbolSubstitutesDialog(QDialog):
                             "Do you want to proceed with the symbol removal?",
                             QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel)
         if message_box == QMessageBox.StandardButton.Ok:
-            del self.symbols_dict[self.symbol_type_box.currentText()][self.selected_symbol_box.currentText()]
+            role = self.symbol_type_box.currentText()
+            del self.symbols_dict[role][self.selected_symbol_box.currentText()]
+            if not self.symbols_dict[role]:
+                del self.symbols_dict[role]
             self.refresh_GUI()
             self.Refresh_mesh()
             return
@@ -11471,7 +12420,7 @@ class MeshCanvas(FigureCanvas):
         self.draw()
 
     # Funkcja główna alokowania słownika siatki JSON do wyrażenia self.mesh_dat
-    def unpack_mesh(self, mesh_dat, data_type, raporting = True):
+    def unpack_mesh(self, mesh_dat, data_type, raporting = True, draw: bool = True):
         # Ustawienie flagi typu danych
         self.data_type = data_type
         # Określenie słownika JSON w obszarze klasy canvas
@@ -11488,7 +12437,9 @@ class MeshCanvas(FigureCanvas):
         # tworzenie słowników siatki:
         self.generate_mesh_directories(data_type, Raport_dialog = raporting)
         # rysowanie siatki
-        self.draw_mesh(Raport_dialog = raporting)
+        self.simple_mesh_flag = False
+        if draw:
+            self.draw_mesh(Raport_dialog = raporting)
         self.draw_OBJ_selection(cancel = True)
 
     # Funkcja walidująca wartość:
@@ -11534,8 +12485,9 @@ class MeshCanvas(FigureCanvas):
                 print(f"dleted: {name}")
             except Exception as e:
                 print(f"Couldnt delete: {name}\n {e}")
-        
+
         delete_except(lambda: self.mesh_dat, "imported JSON")
+        delete_except(lambda: self.MainWindow.old_mesh, "MainWindow imported JSON")
         delete_except(lambda: self.nodes, "nodes dict")
         delete_except(lambda: self.elements, "elements dict")
         delete_except(lambda: self.nodeOBJ_visuals, "node visuals")
