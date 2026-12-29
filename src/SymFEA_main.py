@@ -70,7 +70,7 @@ class MainWindow(QMainWindow):
         self.display_width = self.display_dimentions.width()
         self.display_height = self.display_dimentions.height()
         # wywołanie funkcji ustawiającej wymiary okna:
-        self.set_window_size()
+        self.set_window_size(800, 600)
         self.setWindowIcon(QIcon(icon_path))
         self.setWindowTitle("SymFEA")
 
@@ -112,10 +112,20 @@ class MainWindow(QMainWindow):
         # Ustawiamy domyślnie przeglądarkę
         self.stacked.setCurrentIndex(0)
 
-    def set_window_size(self, window_width = 1200, window_height = 600):
-        window_corner_x = self.display_width / 2 - window_width / 2
-        window_corner_y = self.display_height /2 - window_height / 2
-        self.setGeometry(window_corner_x, window_corner_y, window_width, window_height)
+    def set_window_size(self, window_width = 1200, window_height = 600, keep_size: bool = False):
+        if keep_size:
+            width = self.width()
+            height = self.height()
+            if width < window_width or height < window_height:
+                width = window_width
+                height = window_height
+        else:
+            width = window_width
+            height = window_height
+
+        window_corner_x = self.display_width / 2 - width / 2
+        window_corner_y = self.display_height /2 - height / 2
+        self.setGeometry(window_corner_x, window_corner_y, width, height)
 
     def make_icon_btn_lt(self, patent_lt = None, btn_txt = "", font_size = 10,  icon_size_x = 32, icon_size_y = 32, image_path = icon_path):
         local_lt = QHBoxLayout()
@@ -143,8 +153,6 @@ class MainWindow(QMainWindow):
     # Layout strony startowej
     # ========================================
     def welcome_page(self):
-        # zmiana rozmiaru okna:
-        self.set_window_size(window_width = 800, window_height = 600)
         self.setWindowTitle("SymFEA - welcome")
         # Definicja głównego widgetu strony
         widget = QWidget()
@@ -602,21 +610,24 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("SymFEA - welcome")
         self.set_window_size(800, 600)
 
-    def go_to_project_page(self):
+    def go_to_project_page(self, from_start: bool = False):
         self.compose_prj_manager()
         self.stacked.setCurrentIndex(1)
         if hasattr(self, "prj_directories") and self.prj_directories is not None:
             try:
                 project_name = os.path.basename(self.prj_directories["main"].strip().removesuffix("_SymFEAprj"))
                 self.setWindowTitle(f"Project Manager - {project_name}")
-                self.set_window_size(800, 600)
+                if from_start:
+                    self.set_window_size(800, 600)
+                else:
+                    self.set_window_size(800, 600, keep_size = True)
             except Exception as e:
                 print(f"{e}")
 
     def go_to_mesher_page(self, prj_manager = False):
         self.move_canvas_to(self.mesher_center_layout, self.mesher_left_layout, self.mesher_left_layout, stretch = 5)
         self.stacked.setCurrentIndex(2)
-        self.set_window_size(1200, 600)
+        self.set_window_size(1200, 600, keep_size = True)
         self.select_canvas_item(obj_type = None, cancel = True)
         # wstawienie managera symboli:
         if self.data_type == "symbolic" and self.data_dialogs_layout.indexOf(self.btn_symbols_manager) == -1:
@@ -637,7 +648,7 @@ class MainWindow(QMainWindow):
     def go_to_load_mesher_page(self, load_name = "", parent_mesh = ""):
         self.move_canvas_to(self.load_mesher_center_layout, self.Load_NodesListLt, self.Load_ELListLt, insert = [1,1], stretch = 1)
         self.stacked.setCurrentIndex(3)
-        self.set_window_size(1200, 600)
+        self.set_window_size(1200, 600, keep_size = True)
         self.setWindowTitle(f"Load Mesh Editor - {load_name} - {parent_mesh}")
         self.select_canvas_item(obj_type = None, cancel = True)
         self.mesh_display_theme_btn.setText("Mesh theme - classic")
@@ -658,7 +669,7 @@ class MainWindow(QMainWindow):
         self.panel_controler = SolutionPanel(solution_panel_lt = self.solution_panel)
         self.move_canvas_to(self.PostCanvaLt, canvas_insert = 1)
         self.stacked.setCurrentIndex(4)
-        self.set_window_size(1200, 600)
+        self.set_window_size(1200, 600, keep_size = True)
         self.setWindowTitle(f"SymFEA Post - {res_name} - {load_msh_name} - {mesh_name}")
         self.select_canvas_item(obj_type = None, cancel = True)
         self.mesh_display_theme_btn.setText("Mesh theme - classic")
@@ -748,7 +759,7 @@ class MainWindow(QMainWindow):
         if not check_directory_composition(main_directory):
             return
         else:
-            self.go_to_project_page()
+            self.go_to_project_page(from_start = True)
             return
 
     # kompozytor menagera projektu:
@@ -789,7 +800,7 @@ class MainWindow(QMainWindow):
             label = QLabel(f"{label_txt}")
             label.setAlignment(Qt.AlignmentFlag.AlignCenter)
             label_font = label.font()
-            label_font.setPointSize(14)
+            label_font.setPointSize(16)
             label.setFont(label_font)
             new_lt.addWidget(label)
             return new_lt
@@ -921,6 +932,9 @@ class MainWindow(QMainWindow):
             elif Multiple_mesh:
                 set_widget_color(label_widget, flag = False, alt_text = "(project cannot contain multible mesh files)")
                 multible_mesh_GUI()
+
+            self.prj_manager_file_lt["lt_mesh"].addWidget(DialogTools.create_separator())
+            
             return
         
         set_lt_mesh()
@@ -943,10 +957,12 @@ class MainWindow(QMainWindow):
             else:
                 load_list_widget = QListWidget()
                 load_list_widget.addItems(load_list)
-            self.prj_manager_file_lt["lt_loads"].addWidget(load_list_widget)         
+            self.prj_manager_file_lt["lt_loads"].addWidget(load_list_widget)   
+            self.prj_manager_file_lt["lt_loads"].addWidget(DialogTools.create_separator())      
             return load_list_widget
 
         load_list_widget = set_lt_loads()
+        
 
         def set_lt_results():
             dir_list = os.listdir(self.prj_directories["results"])
@@ -963,7 +979,8 @@ class MainWindow(QMainWindow):
             else:
                 results_list_widget = QListWidget()
                 results_list_widget.addItems(result_dir_list)
-            self.prj_manager_file_lt["lt_results"].addWidget(results_list_widget)  
+            self.prj_manager_file_lt["lt_results"].addWidget(results_list_widget)
+            self.prj_manager_file_lt["lt_results"].addWidget(DialogTools.create_separator())  
 
             return results_list_widget
             
