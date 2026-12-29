@@ -176,7 +176,7 @@ class MainWindow(QMainWindow):
 
         # Prawy layout:
         right_lt.addStretch()
-        right_label = QLabel("Select working enviroment")
+        right_label = QLabel("Select Working Environment")
         right_label_font = right_label.font()
         right_label_font.setPointSize(12)
         right_label.setFont(right_label_font)
@@ -214,7 +214,7 @@ class MainWindow(QMainWindow):
         main_layout.addLayout(self.manager_right_lt, stretch = 2)
 
         # powrót do głównego menu:
-        back_to_welcome = QPushButton("Go back to welcome page")
+        back_to_welcome = QPushButton("Back to welcome page")
         self.manager_right_lt.addWidget(back_to_welcome)
         back_to_welcome.clicked.connect(self.del_project_directories)
         back_to_welcome.clicked.connect(self.go_to_welcome_page)
@@ -242,7 +242,9 @@ class MainWindow(QMainWindow):
 
         # Ustawienie proporcji layoutów:
         layout.addWidget(left_panel, 2)   # waga 1 – wąski
+        layout.addWidget(DialogTools.create_separator(Line_direction = "V"))
         layout.addWidget(center_panel, 7) # waga 4 – szeroki (4x więcej miejsca)
+        layout.addWidget(DialogTools.create_separator(Line_direction = "V"))
         layout.addWidget(right_panel, 1)  # waga 1 – wąski
 
         # Zawartość lewego layout:
@@ -254,7 +256,9 @@ class MainWindow(QMainWindow):
         cancel_selection_btn = QPushButton("remove selection")
         self.mesher_left_layout.addStretch(1)
         self.mesher_left_layout.addWidget(NodList_label)
+        self.mesher_left_layout.addWidget(DialogTools.create_separator())
         self.mesher_left_layout.addWidget(ElList_label)
+        self.mesher_left_layout.addWidget(DialogTools.create_separator())
         self.mesher_left_layout.addWidget(cancel_selection_btn)
         # połączenia, widgety są insertowane przez oddzielną funkcję
         self.Node_list.clicked.connect(lambda: self.select_canvas_item(obj_type = "node"))
@@ -276,52 +280,62 @@ class MainWindow(QMainWindow):
         
 
         # Prawy panel (przyciski)
-        self.btn_new_node = QPushButton("New node")
-        self.btn_edit_node = QPushButton("Edit node")
-        self.btn_new_element = QPushButton("New element")
-        self.btn_edit_element = QPushButton("Edit element")
-        self.discretizate_btn = QPushButton("Discretizate element")
-        self.btn_material_manager = QPushButton("Material manager")
-        self.btn_section_manager = QPushButton("Cross section manager")
-        self.btn_symbols_manager = QPushButton("Symbols manager")
-        self.btn_Canva = QPushButton("Canvas options")
-        self.btn_Vedit = QPushButton("Visual object editor")
-        self.btn_theme = QPushButton("Default theme (color)")
+        self.btn_new_node = QPushButton("New Node")
+        self.btn_edit_node = QPushButton("Edit Node")
+        self.btn_new_element = QPushButton("New Element")
+        self.btn_edit_element = QPushButton("Edit Element")
+        self.discretizate_btn = QPushButton("Discretizate Element")
+        self.btn_material_manager = QPushButton("Material Manager")
+        self.btn_section_manager = QPushButton("Cross Section Manager")
+        self.btn_symbols_manager = QPushButton("Symbols Manager")
+        self.btn_Canva = QPushButton("Canvas Options")
+        self.btn_Vedit = QPushButton("Visual Object Editor")
+        self.btn_theme = QPushButton("Default Theme (color)")
         # wykonuję funkcję aby domyślnie było czarne:
         self.change_theme()
-        self.btn_validate = QPushButton("Validate mesh")
-        self.btn_save_mesh = QPushButton("Save mesh file")
-        self.btn_back = QPushButton("Go back to welcome page")
+        self.btn_validate = QPushButton("Validate Mesh")
+        self.btn_save_mesh = QPushButton("Save Mesh File")
+        self.btn_back = QPushButton("Back to Welcome Page")
         # funkcja powrotu w zależności od nazwy guzika:
         def go_back():
-            if self.btn_back.text() == "Go back to welcome page":
+            if self.btn_back.text() == "Back to welcome page":
                 self.go_to_welcome_page()
             elif self.btn_back.text() == "Back to Project Manager":
                 self.go_to_project_page()
         # Pozycjonowanie przycisków
         # Rozdzielenie na poniższe layouty aby moża było lepiej sterować rozciągnięciem
         physical_tools_layout = QVBoxLayout()
-        physical_tools_layout.addWidget(QLabel("Node Tools"))
+        node_label = QLabel("Node Tools")
+        physical_tools_layout.addWidget(node_label)
+        DialogTools.widget_font_resize(node_label, 12, True)
         physical_tools_layout.addWidget(self.btn_new_node)
         physical_tools_layout.addWidget(self.btn_edit_node)
         physical_tools_layout.addStretch()
-        physical_tools_layout.addWidget(QLabel("Element Tools"))
+        element_label = QLabel("Element Tools")
+        physical_tools_layout.addWidget(element_label)
+        DialogTools.widget_font_resize(element_label, 12, True)
         physical_tools_layout.addWidget(self.btn_new_element)
         physical_tools_layout.addWidget(self.btn_edit_element)
         physical_tools_layout.addWidget(self.discretizate_btn)
         physical_tools_layout.addStretch()
         visual_tools_layout = QVBoxLayout()
-        visual_tools_layout.addWidget(QLabel("Display settings"))
+        display_label = QLabel("Display Settings")
+        visual_tools_layout.addWidget(display_label)
+        DialogTools.widget_font_resize(display_label, 12, True)
         visual_tools_layout.addWidget(self.btn_Canva)
         visual_tools_layout.addWidget(self.btn_Vedit)
         visual_tools_layout.addWidget(self.btn_theme)
         visual_tools_layout.addStretch()
         self.data_dialogs_layout = QVBoxLayout()
-        self.data_dialogs_layout.addWidget(QLabel("Property Managers"))
+        property_label = QLabel("Property Managers")
+        DialogTools.widget_font_resize(property_label, 12, True)
+        self.data_dialogs_layout.addWidget(property_label)
         self.data_dialogs_layout.addWidget(self.btn_section_manager)
         self.data_dialogs_layout.addWidget(self.btn_material_manager)
         file_validation_lt = QVBoxLayout()
-        file_validation_lt.addWidget(QLabel("File & Validation"))
+        file_label = QLabel("File & Validation")
+        file_validation_lt.addWidget(file_label)
+        DialogTools.widget_font_resize(file_label, 12, True)
         file_validation_lt.addWidget(self.btn_validate)
         file_validation_lt.addWidget(self.btn_save_mesh)
 
@@ -333,12 +347,16 @@ class MainWindow(QMainWindow):
         # Właściwe pozycjonowanie:
         right_layout.addStretch(1)
         right_layout.addLayout(physical_tools_layout, stretch = 6)
+        right_layout.addWidget(DialogTools.create_separator())
         right_layout.addStretch(1)
         right_layout.addLayout(self.data_dialogs_layout, stretch = 3)
+        right_layout.addWidget(DialogTools.create_separator())
         right_layout.addStretch(1) # Popchnięcie przycisku powrotu na sam dół
         right_layout.addLayout(visual_tools_layout, stretch = 3)
+        right_layout.addWidget(DialogTools.create_separator())
         right_layout.addStretch(1)
         right_layout.addLayout(file_validation_lt)
+        right_layout.addWidget(DialogTools.create_separator())
         right_layout.addStretch(1)
         right_layout.addWidget(self.btn_back)
         # Połączenia prawego layoutu:
@@ -386,7 +404,9 @@ class MainWindow(QMainWindow):
 
         # Ustawienie proporcji layoutów:
         layout.addWidget(left_panel, 2)   # waga 1 – wąski
+        layout.addWidget(DialogTools.create_separator(Line_direction = "V"))
         layout.addWidget(center_panel, 7) # waga 4 – szeroki (4x więcej miejsca)
+        layout.addWidget(DialogTools.create_separator(Line_direction = "V"))
         layout.addWidget(right_panel, 1)  # waga 1 – wąski
 
         # Zawartość lewego layout:
@@ -445,9 +465,9 @@ class MainWindow(QMainWindow):
         # layout obciążeń:
         new_loads_lt = QVBoxLayout()
         make_label(new_loads_lt, "New Loads", 12)
-        self.new_node_load_btn = QPushButton("New node load")
-        self.new_element_load_btn = QPushButton("New element load")
-        self.new_region_load_btn = QPushButton("New region load")
+        self.new_node_load_btn = QPushButton("New Node Load")
+        self.new_element_load_btn = QPushButton("New Element Load")
+        self.new_region_load_btn = QPushButton("New Region Load")
         new_loads_lt.addWidget(self.new_node_load_btn)
         new_loads_lt.addWidget(self.new_element_load_btn)
         new_loads_lt.addWidget(self.new_region_load_btn)
@@ -458,7 +478,7 @@ class MainWindow(QMainWindow):
 
         # layout edycji:
         selection_edit_load_lt = QVBoxLayout()
-        make_label(selection_edit_load_lt, "Edit selected load", 12)
+        make_label(selection_edit_load_lt, "Edit Selected Load", 12)
         self.edit_SELload_btn = QPushButton("edit")
         selection_edit_load_lt.addWidget(self.edit_SELload_btn)
         self.edit_SELload_btn.clicked.connect(self.Load_load_editor_dialog)
@@ -471,7 +491,7 @@ class MainWindow(QMainWindow):
 
         # Layout edycji wizualnej:
         visual_settings_lt = QVBoxLayout()
-        make_label(visual_settings_lt, "Display settings", 12)
+        make_label(visual_settings_lt, "Display Settings", 12)
         canvas_settings_btn = QPushButton("Canvas / Visual settings")
         self.mesh_display_theme_btn = QPushButton("Mesh theme - classic")
         self.Loads_visual_obj_btn = QPushButton("Visual object editor")
@@ -484,9 +504,9 @@ class MainWindow(QMainWindow):
 
         # Layout zapisania:
         writing_lt = QVBoxLayout()
-        make_label(writing_lt, "Writing tools", 12)
-        validate_btn = QPushButton("Validate load mesh")
-        save_as_btn = QPushButton("Save load mesh")
+        make_label(writing_lt, "Writing Tools", 12)
+        validate_btn = QPushButton("Validate Load Mesh")
+        save_as_btn = QPushButton("Save Load Mesh")
         writing_lt.addWidget(validate_btn)
         writing_lt.addWidget(save_as_btn)
         validate_btn.clicked.connect(self.Load_load_validation_dialog)
@@ -499,14 +519,19 @@ class MainWindow(QMainWindow):
 
         # pozycjonowanie:
         right_layout.addLayout(new_loads_lt)
+        right_layout.addWidget(DialogTools.create_separator())
         right_layout.addStretch()
         right_layout.addLayout(selection_edit_load_lt)
+        right_layout.addWidget(DialogTools.create_separator())
         right_layout.addStretch()
         right_layout.addLayout(self.Load_symbol_mnager_lt)
+        right_layout.addWidget(DialogTools.create_separator())
         right_layout.addStretch()
         right_layout.addLayout(visual_settings_lt)
+        right_layout.addWidget(DialogTools.create_separator())
         right_layout.addStretch()
         right_layout.addLayout(writing_lt)
+        right_layout.addWidget(DialogTools.create_separator())
         right_layout.addStretch()
         right_layout.addWidget(back_to_prj_manager)
         
@@ -625,7 +650,7 @@ class MainWindow(QMainWindow):
                 print(f"{e}")
 
     def go_to_mesher_page(self, prj_manager = False):
-        self.move_canvas_to(self.mesher_center_layout, self.mesher_left_layout, self.mesher_left_layout, stretch = 5)
+        self.move_canvas_to(self.mesher_center_layout, self.mesher_left_layout, self.mesher_left_layout, insert = [2, 5], stretch = 5)
         self.stacked.setCurrentIndex(2)
         self.set_window_size(1200, 600, keep_size = True)
         self.select_canvas_item(obj_type = None, cancel = True)
@@ -640,7 +665,7 @@ class MainWindow(QMainWindow):
         if prj_manager:
             self.btn_back.setText("Back to Project Manager")
         else:
-            self.btn_back.setText("Go back to welcome page")
+            self.btn_back.setText("Back to welcome page")
         # czyszczenie list
         self.EL_list.clear()
         self.Node_list.clear()
@@ -1041,7 +1066,7 @@ class MainWindow(QMainWindow):
             self.prj_manager_sub_right_lt.addStretch()
             
             # Ustawienia przycisków dla solution
-            solve_btn = make_btn_lt(self.prj_manager_sub_right_lt, "Slution", f"Solve {self.data_type}")
+            solve_btn = make_btn_lt(self.prj_manager_sub_right_lt, "Solution", f"Solve {self.data_type}")
 
             self.prj_manager_sub_right_lt.addStretch()
             self.prj_manager_sub_right_lt.addWidget(DialogTools.create_separator())
@@ -1821,7 +1846,7 @@ class MainWindow(QMainWindow):
     # funkcja zmiany domyślnego wyglądu EDYTOR SIATKI
     def change_theme(self):
         if self.btn_theme.text().endswith("(color)"):
-            self.btn_theme.setText("Default theme (black)")
+            self.btn_theme.setText("Default Theme (black)")
             # =========================
             # DARK THEME
             # =========================
@@ -1898,7 +1923,7 @@ class MainWindow(QMainWindow):
             self.canvas.support_type['unknown_support']['v_params']['marker_color'] = "black"
 
         elif self.btn_theme.text().endswith("(black)"):
-            self.btn_theme.setText("Default theme (color)")
+            self.btn_theme.setText("Default Theme (color)")
             # =========================
             # LIGHT THEME / POWRÓT DO KOLORÓW
             # =========================
