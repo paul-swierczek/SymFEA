@@ -61,6 +61,8 @@
   
   <path d="M 710 151 H 1050 V 411" class="connector-bus-end" />
 
+  <path d="M 710 140 H 1150 V 591 H 799" class="connector" />
+
   
   <path d="M 285 317 V 411" class="connector" />
   <path d="M 540 317 V 411" class="connector" />
