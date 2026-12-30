@@ -7581,11 +7581,11 @@ class VisualObjEditDialog(QDialog):
                                       "Reseting visual values will delete all custom visual preferences",
                                       QMessageBox.Ok | QMessageBox.Cancel)
         if message == QMessageBox.Ok:
-            for n_dict in self.canvas.nodeOBJ_visuals.values():
-                n_dict["visual_parameters"] = self.canvas.support_type[n_dict['support_type']]["v_params"]
-            for e_dict in self.canvas.elementOBJ_visuals.values():
-                e_dict["visual_parameters"] = self.canvas.element_type[e_dict['element_type']]["v_params"]
+            self.canvas.nodeOBJ_visuals.clear()
+            self.canvas.elementOBJ_visuals.clear()
             self.canvas.draw_mesh(Raport_dialog = False)
+            if self.loaded_id is not None or hasattr(self, "obj_type"):
+                self.clear_param_forms()
         else:
             return
     
@@ -7612,12 +7612,10 @@ class VisualObjEditDialog(QDialog):
 
     # Funkcja tworząca słowniki bazowe na podstawie których tworzone są ogólnikowe słowniki na bazie których działa dialog
     # Dodatkowo odpowiada za dobranie odpowiednich labeli oraz odpowiedniego obrazu
-    def get_OBJ_dicts(self, obj_type):           
+    def get_OBJ_dicts(self, obj_type):
         if obj_type == "element":
-            OBJ_dict = self.canvas.elementOBJ_visuals
             self.drawn_OBJ_dict = self.canvas.drawn_elementOBJ
         elif obj_type == "node":
-            OBJ_dict = self.canvas.nodeOBJ_visuals
             self.drawn_OBJ_dict = self.canvas.drawn_nodeOBJ
         else:
             QMessageBox.critical(self,
@@ -7628,9 +7626,10 @@ class VisualObjEditDialog(QDialog):
             obj_id = int(self.obj_id_line.text())
             if obj_id in self.drawn_OBJ_dict:
                 self.loaded_obj_id = obj_id
-                self.OBJ_dict = OBJ_dict[obj_id]
                 if obj_type == "element":
-                    element_type = self.canvas.elementOBJ_visuals[obj_id]['element_type']
+                    self.OBJ_dict = copy.deepcopy(self.canvas.get_element_visuals(obj_id))
+                    element_type = self.canvas.map_element_type(obj_id, MessageBox = False, log = False)
+                    self.current_type_name = element_type
                     try:
                         node_1 = int(self.canvas.elements[obj_id]['node_1_id'])
                     except ValueError:
@@ -7642,20 +7641,19 @@ class VisualObjEditDialog(QDialog):
                     default_params = self.canvas.element_type[element_type]["v_params"]
                     self.default_params = default_params.copy()
                     self.default_label_params = self.canvas.default_element_label_params.copy()
-                    # Pobranie odpowiadającej funkcji rysującej
                     self.draw_func = self.canvas.draw_element
                     self.OBJ_form_label.setText(f"Element id: {obj_id}, type: {element_type}, connected node IDs: {node_1} -> {node_2}")
                     self.label_params_label.setText(f"Element id: {obj_id} Label parameters")
-                    # Podmiana obrazu:
                     if element_type in self.element_image_name:
                         image_name = self.element_image_name[element_type]
                     else:
                         image_name = "unknown_element"
                     new_image = QPixmap(os.path.join(self.image_folder, f"{image_name}.png"))
-                    self.image_box.setPixmap(new_image) # Wsztrzyknięcie do QLabel (boxa) obrazu
+                    self.image_box.setPixmap(new_image)
                 elif obj_type == "node":
-                    # Dodanie napisu węzła nad form layout
-                    node_type = self.canvas.nodeOBJ_visuals[obj_id]['support_type']
+                    self.OBJ_dict = copy.deepcopy(self.canvas.get_node_visuals(obj_id))
+                    node_type = self.canvas.map_node_constraints(obj_id, MessageBox = False, log = False)
+                    self.current_type_name = node_type
                     default_params = self.canvas.support_type[node_type]["v_params"]
                     self.default_params = default_params.copy()
                     self.default_label_params = self.canvas.default_node_label_params.copy()
@@ -7675,24 +7673,19 @@ class VisualObjEditDialog(QDialog):
                     constraint_text = f"[UX: {t_ux}, UZ: {t_uz}, RY: {t_ry}]"
                     self.OBJ_form_label.setText(f"Node id: {obj_id}, constraint type: {node_type}, {constraint_text}")
                     self.label_params_label.setText(f"Node id: {obj_id} Label parameters")
-                    # Podmiana obrazu:
                     new_image = QPixmap(os.path.join(self.image_folder, f"{node_type}.png"))
-                    self.image_box.setPixmap(new_image) # Wsztrzyknięcie do QLabel (boxa) obrazu
+                    self.image_box.setPixmap(new_image)
                 return True
             else:
                 QMessageBox.warning(self, "Error", f"{obj_type} ID not found on canvas.")
-                # Powrót do domyślnego labelu
                 self.OBJ_form_label.setText(f"No object selected")
-                # Powrót do domyślnego obrazu
                 self.image_box.setPixmap(self.default_image)
-                # Wyłączenie przycisku
                 self.apply_btn.setEnabled(False)
                 self.close_btn.setEnabled(False)
                 self.restore_to_default.setEnabled(False)
                 return False
         except ValueError:
             QMessageBox.warning(self, "Error", f"Please provide a valid integer for {obj_type} ID.")
-            # Wyłączenie przycisku
             self.apply_btn.setEnabled(False)
             self.close_btn.setEnabled(False)
             self.restore_to_default.setEnabled(False)
@@ -7735,35 +7728,45 @@ class VisualObjEditDialog(QDialog):
 
     # Funkcja przywracająca ustawienia domyślne:
     def set_to_default(self):
-        self.OBJ_dict['visual_parameters'] = self.default_params
-        self.OBJ_dict['label'] = self.default_label_params
+        if self.obj_type == "element":
+            self.canvas.elementOBJ_visuals.pop(self.loaded_obj_id, None)
+        elif self.obj_type == "node":
+            self.canvas.nodeOBJ_visuals.pop(self.loaded_obj_id, None)
+        self.draw_func(self.loaded_obj_id, refresh_canvas = True)
         self.clear_param_forms()
         self.load_obj_params(self.obj_type)
 
     # Funkcja zatwierdzająca zmiany
     def save_and_accept(self):
-        # Uniwersalna funkcja sczytująca dane z formularza:
         def read_params(form_dict):
             new_params = {}
             for param, line_edit in form_dict.items():
-                # Usunięcie białych znaków z widgetu LineEdit formularza
                 new_val = line_edit.text().strip()
-                # Detekcja liczby (uwzględnia kropkę dziesiętną i ujemne wartości)
                 if new_val.replace('.', '', 1).replace('-', '', 1).isdigit():
                     new_val = float(new_val) if '.' in new_val else int(new_val)   
                 new_params[param] = new_val
             return new_params
 
-        # Zapisanie parametrów wizualnych obiektu, referencja słownika została ustalona w funkcji get_OBJ_dicts
         new_obj_params = read_params(self.obj_line_edits)
         new_label_params = read_params(self.label_line_edits)
-        # Przypisanie nowo ustalonych parametrów do słowników OBJ_visuals
-        self.OBJ_dict['visual_parameters'] = new_obj_params
-        self.OBJ_dict['label'] = new_label_params
-            
-        # Wywołanie funkcji rysującej węzeł ustalonej przez get_OBJ_dicts
+
+        if self.obj_type == "element":
+            new_vis = {
+                'element_type': self.current_type_name,
+                'visual_parameters': new_obj_params,
+                'label': new_label_params
+            }
+            self.canvas.set_element_visuals(self.loaded_obj_id, new_vis, e_type = self.current_type_name)
+        elif self.obj_type == "node":
+            new_vis = {
+                'support_type': self.current_type_name,
+                'visual_parameters': new_obj_params,
+                'label': new_label_params
+            }
+            self.canvas.set_node_visuals(self.loaded_obj_id, new_vis, s_type = self.current_type_name)
+
         self.draw_func(self.loaded_obj_id, refresh_canvas = True)
-        
+    
     # Funkcja zamykająca okno
     def close_dialog(self):
         self.save_and_accept()
@@ -7870,9 +7873,7 @@ class NewNodeDialog(QDialog):
         # usuwanie labelu:
         self.new_node_id_label.deleteLater()
 
-    # Funkcja zapisująca nowy węzeł do słownika:
     def save_to_dict(self):
-        # Konwersja tekstu combobox na wartość liczbową:
         def convert_text_to_constraint(c_text):
             if c_text == "free":
                 return False
@@ -7880,7 +7881,6 @@ class NewNodeDialog(QDialog):
                 return True
             else:
                 return "???"
-        # Fallback do pobrania koordynatów
         def get_cords_val():
             try:
                 if self.canvas.data_type == "symbolic":
@@ -7897,27 +7897,17 @@ class NewNodeDialog(QDialog):
                                     "Coordinate value Error",
                                     "Coordinate values must be a float number")
                 return False
-        # Sprawdzenie czy wartości koordynatów są poprawne:
         if get_cords_val():
-            # Pobranie wartości z combobox
             UX_constr = convert_text_to_constraint(self.const_UX_box.currentText())
             UZ_constr = convert_text_to_constraint(self.const_UZ_box.currentText())
             RY_constr = convert_text_to_constraint(self.const_RY_box.currentText())
-            # Tworzenie nowego klucza self.canvas.nodes:
             self.canvas.nodes[self.new_id] = {
                 'id': self.new_id,
                 'constraint': {"UX": UX_constr, "UZ": UZ_constr, "RY": RY_constr},
                 'coordinates': {"X": self.X_coords, "Z": self.Z_coords}
             }
-            # Tworzenie nowego słownika OBJ_visuals:
-            support_type = self.canvas.map_node_constraints(self.new_id)
-            raw_params = self.canvas.support_type[support_type]['v_params']
-            v_params = raw_params.copy()
-            # Zapisanie kompletnego stanu do pamięci płótna
-            self.canvas.nodeOBJ_visuals[self.new_id] = {
-                    'support_type': support_type,
-                    'visual_parameters': v_params
-                    }
+            # Wywołanie tylko dla ewentualnego ostrzeżenia przy nieznanym uwiązaniu
+            self.canvas.map_node_constraints(self.new_id)
             return True
         else:
             return False
@@ -8049,11 +8039,10 @@ class EditNodeDialog(QDialog):
                 self.loaded_id = n_id
                 self.constraint_dict = self.canvas.nodes[self.loaded_id]['constraint']
                 self.coordinates_dict = self.canvas.nodes[self.loaded_id]['coordinates']
-                self.visual_dict = self.canvas.nodeOBJ_visuals[self.loaded_id]
+                self.old_support_type = self.canvas.map_node_constraints(self.loaded_id, MessageBox = False, log = False)
                 return True
             else:
                 QMessageBox.warning(self, "Error", f"Node ID {n_id} not found on canvas.")
-                # Powrót do domyślnego labelu
                 self.picked_node_id.setText("Selected node ID: node not selected")
                 return False
         except ValueError:
@@ -8225,53 +8214,47 @@ class EditNodeDialog(QDialog):
 
     # Funkcja usuwająca węzeł:
     def delete_node(self):
-        # Przypisywanie połączonym elementom nieznanego węzła:
         disconnected_list = []
         connected_elements = self.locate_connected_elements()
         for e_id, connected_node in connected_elements.items():
             self.canvas.elements[e_id][connected_node] = "???"
             disconnected_list.append(f"Element id: {e_id}")
-            # Rysowanie elementów połączonych z usuniętym węzłem:
             self.canvas.draw_element(e_id, refresh_canvas = True)
         QMessageBox.information(self,
                                 "Disconnected elements report\n",
                                 "Elements with no assigned node:"
                                 f"{disconnected_list}")
-        # Wymazanie z MatPlotLib:
         for item in self.canvas.drawn_nodeOBJ[self.loaded_id].values():
-            self.canvas.remove_visualOBJ(item) # Funkcja usuwająca elementy MatPlotLib
-        # Odświerzenie płutna matplotlib aby widać było, że usunięto węzeł
+            self.canvas.remove_visualOBJ(item)
         self.canvas.draw()
-        # Tworzenie listy id powyżej usuwanego
-        n_id_to_sort = []
-        for n_id in self.canvas.nodes.keys():
-            if n_id > self.loaded_id:
-                n_id_to_sort.append(n_id)
-        # Właściwe sortowanie:
+        # Usuwamy ewentualny wpis wizualny kasowanego węzła
+        self.canvas.nodeOBJ_visuals.pop(self.loaded_id, None)
+
+        n_id_to_sort = sorted([n_id for n_id in self.canvas.nodes.keys() if n_id > self.loaded_id])
         for n_id in n_id_to_sort:
             nodes_dict = self.canvas.nodes[n_id]
             nodeOBJ_dict = self.canvas.drawn_nodeOBJ[n_id]
-            nodeOBJ_visuals_dict = self.canvas.nodeOBJ_visuals[n_id]
             new_n_id = int(n_id) - 1
             nodes_dict["id"] = new_n_id
             self.canvas.nodes[new_n_id] = nodes_dict.copy()
             self.canvas.drawn_nodeOBJ[new_n_id] = nodeOBJ_dict.copy()
-            self.canvas.nodeOBJ_visuals[new_n_id] = nodeOBJ_visuals_dict.copy()
-            # Rysowanie węzłów ze zmienionym id:
+            if n_id in self.canvas.nodeOBJ_visuals:
+                self.canvas.nodeOBJ_visuals[new_n_id] = self.canvas.nodeOBJ_visuals.pop(n_id)
+            else:
+                self.canvas.nodeOBJ_visuals.pop(new_n_id, None)
             self.canvas.draw_node(new_n_id, refresh_canvas = True)
-        # Usuwanie ostatniego, najwyższego klucza słownika nodes:
 
-        if n_id_to_sort: # Warunek sprawdza czy lista nie jest pusta
-            last_id = n_id_to_sort[-1] # Wartość [-1] daje ostatnią pozycję słownika czyli najwyższe id
-        else: # Wywołuje się wtedy kiedy usuwamy ostatni węzeł, lista robi się pusta dlatego trzeba dać taki warunek
+        if n_id_to_sort:
+            last_id = n_id_to_sort[-1]
+        else:
             last_id = self.loaded_id
         del self.canvas.nodes[last_id]
         del self.canvas.drawn_nodeOBJ[last_id]
-        del self.canvas.nodeOBJ_visuals[last_id]
-        # Sortowanie słownika elementów, wymagana edycja id poołączonych węzłów:
+        self.canvas.nodeOBJ_visuals.pop(last_id, None)
+
         for e_id, e_params in self.canvas.elements.items():
             node_1_id = None
-            node_2_id = None # dawane warto,sci none żeby potem ify nie wywalały błędów
+            node_2_id = None
             try:
                 node_1_id = int(e_params["node_1_id"])  
             except ValueError:
@@ -8284,9 +8267,7 @@ class EditNodeDialog(QDialog):
                 e_params["node_1_id"] = node_1_id - 1
             if node_2_id is not None and node_2_id > self.loaded_id:
                 e_params["node_2_id"] = node_2_id - 1
-        # Zamykanie GUI edycji węzła:
         self.clear_forms()
-        # Updateowanie listy:
         self.canvas.make_OBJ_lists()
 
     # Funkcja otwierająca dialog edycji słownika substytutów
@@ -8296,10 +8277,7 @@ class EditNodeDialog(QDialog):
 
     # Funkcja zapisania zmian do słownika self_nodes:
     def save_changes(self):
-        # Tworzenie nowego słownika jaki zostanie przypisany pod self.canvas.nodes[n_id]
-        # sczytywanie koordynat:
         try:
-            # Jeśli mamy doczyniania z symbolami, musi być string:
             if self.canvas.data_type == "symbolic":
                 new_coords_X = str(self.new_X_cords.text())
                 new_coords_Z = str(self.new_Z_cords.text())
@@ -8310,24 +8288,23 @@ class EditNodeDialog(QDialog):
             QMessageBox.warning(self, "Unrecognised coords value",
                                 "Ensure provided coordinates are convertable to float value")
             return
-        # sczytywanie uwiązań:
         new_constr_X = self.convert_text_to_constraint(self.new_UX_constr.currentText())
         new_constr_Z = self.convert_text_to_constraint(self.new_UZ_constr.currentText())
         new_constr_RY = self.convert_text_to_constraint(self.new_RY_constr.currentText())
-        # Przypisywanie nowych wartości słownikom, należy użyć update, jak wstawi się znak równości to po prostu nadpisze
-        # to jeden słownik self.coordinates_dict bez dotykania self.canvas.nodes
+
         self.coordinates_dict.update({'X': new_coords_X, 'Z': new_coords_Z})
         self.constraint_dict.update({'UX': new_constr_X, 'UZ': new_constr_Z, 'RY': new_constr_RY})
-        # Przypisywanie nowego uwiązania do słowika wizualnego: 
+
         new_support_type = self.canvas.map_node_constraints(self.loaded_id)
-        new_visuals = self.canvas.support_type[new_support_type]["v_params"]
-        self.visual_dict['support_type'] = new_support_type
-        self.visual_dict['visual_parameters'] = new_visuals.copy()
-        # przywołanie funkcji rysującej węzeł:
+        if new_support_type != self.old_support_type and self.loaded_id in self.canvas.nodeOBJ_visuals:
+            vis_copy = copy.deepcopy(self.canvas.nodeOBJ_visuals[self.loaded_id])
+            vis_copy['support_type'] = new_support_type
+            vis_copy['visual_parameters'] = self.canvas.support_type[new_support_type]["v_params"].copy()
+            # Jeśli label też był domyślny, set_node_visuals całkowicie usunie wpis
+            self.canvas.set_node_visuals(self.loaded_id, vis_copy, s_type = new_support_type)
+
         self.canvas.draw_node(self.loaded_id, refresh_canvas = True)
-        # Updateowanie listy:
         self.canvas.make_OBJ_lists()
-        # restartowanie GUI aby odnowiły się wartości w sekcji current propertues:
         self.build_nodeGUI()
         return
 
@@ -8603,12 +8580,7 @@ class NewElementDialog(QDialog):
             self.canvas.elements[self.new_eid]["stiffness"] = stiff_val
         else:
             self.canvas.elements[self.new_eid]["section_id"] = self.section_box.currentText()
-        # Wypełnienie słownika ustawień graficznych:
-        v_params = copy.deepcopy(self.canvas.element_type[e_type]["v_params"])
-        self.canvas.elementOBJ_visuals[self.new_eid] = {
-                                        'element_type' : e_type,
-                                        'visual_parameters' : v_params 
-                                    }
+
         # Odświerzenie GUI i rysowanie:
         self.canvas.draw_element(self.new_eid, refresh_canvas = True)
         # Updateowanie listy:
@@ -8754,12 +8726,10 @@ class EditElementDialog(QDialog):
                 if e_id in self.canvas.elements:
                     self.loaded_id = e_id
                     self.element_dict = self.canvas.elements[self.loaded_id]
-                    self.drawnOBJ_dict = self.canvas.drawn_elementOBJ[self.loaded_id] # w razie potrzeby usunięcia
-                    self.visual_dict = self.canvas.elementOBJ_visuals[self.loaded_id]
+                    self.drawnOBJ_dict = self.canvas.drawn_elementOBJ[self.loaded_id]
                     return True
                 else:
                     QMessageBox.warning(self, "Error", f"Element ID {e_id} not found on canvas.")
-                    # Powrót do domyślnego labelu
                     self.selected_e_id.setText("Selected element ID: element not selected")
                     return False
             except ValueError:
@@ -9066,38 +9036,32 @@ class EditElementDialog(QDialog):
 
     # Funkcja usuwająca element:
     def delete_element(self):
-        # Tworzenie listy elementów do zmiany id:
-        elements_to_sort = []
-        for e_id in self.canvas.elements.keys():
-            if e_id > self.loaded_id:
-                elements_to_sort.append(e_id)
-        self.elements_to_sort = sorted(elements_to_sort)
-        # Usuwanie z canvas obecnego elementu:
+        self.elements_to_sort = sorted([e_id for e_id in self.canvas.elements.keys() if e_id > self.loaded_id])
         for item in self.canvas.drawn_elementOBJ[self.loaded_id].values():
-            # Funkcja usuwająca różne typy obiektów matplotlib
             self.canvas.remove_visualOBJ(item)
-            self.canvas.draw() # Odświerzenie zmian canvas
-        # rekompozycja słowników:
-        for e_id in elements_to_sort:
+            self.canvas.draw()
+        self.canvas.elementOBJ_visuals.pop(self.loaded_id, None)
+
+        for e_id in self.elements_to_sort:
             new_e_id = e_id - 1
             self.canvas.elements[new_e_id] = self.canvas.elements[e_id]
-            self.canvas.elementOBJ_visuals[new_e_id] = self.canvas.elementOBJ_visuals[e_id]
             self.canvas.drawn_elementOBJ[new_e_id] = self.canvas.drawn_elementOBJ[e_id]
-        # Usuwanie ostatniej pozycji:
-        if elements_to_sort:
-            e_last_id = elements_to_sort[-1]
+            if e_id in self.canvas.elementOBJ_visuals:
+                self.canvas.elementOBJ_visuals[new_e_id] = self.canvas.elementOBJ_visuals.pop(e_id)
+            else:
+                self.canvas.elementOBJ_visuals.pop(new_e_id, None)
+
+        if self.elements_to_sort:
+            e_last_id = self.elements_to_sort[-1]
         else:
             e_last_id = self.loaded_id
             self.elementID_line.setText(f"{e_last_id - 1}")
-        # Usuwanie:
         del self.canvas.elements[e_last_id]
-        del self.canvas.elementOBJ_visuals[e_last_id]
         del self.canvas.drawn_elementOBJ[e_last_id]
-        # Refreshowanie canvasa:
+        self.canvas.elementOBJ_visuals.pop(e_last_id, None)
+
         self.refresh_elements()
-        # Updateowanie listy:
         self.canvas.make_OBJ_lists()
-        # Konieczny refresh GUI:
         self.build_GUI()
         return
 
@@ -9113,7 +9077,6 @@ class EditElementDialog(QDialog):
 
     # Funkcja przypisująca nowe wartości do słowników:
     def update_element_dicts(self):
-        # sczytywanie połączonych węzłów
         def read_node_IDs(node_line_1, node_line_2):
             try:
                 node_id_1 = int(node_line_1.text())
@@ -9137,12 +9100,9 @@ class EditElementDialog(QDialog):
                 return node_id_1, node_id_2, False
         new_node_1, new_node_2, flag = read_node_IDs(self.node_1_line, self.node_2_line)
         if flag:
-            # sczytywanie typu:
             new_E_type = self.element_type_box.currentText()
             new_material = self.material_box.currentText()
-            # Przypisanie nowych wartości do słowników
             self.element_dict["type"] = new_E_type
-            self.visual_dict["element_type"] = new_E_type
             self.element_dict["material"] = new_material
             self.element_dict["node_1_id"] = new_node_1
             self.element_dict["node_2_id"] = new_node_2
@@ -9150,10 +9110,12 @@ class EditElementDialog(QDialog):
                 self.element_dict["stiffness"] = self.stiff_line.text()
             else:
                 self.element_dict["section_id"] = self.section_box.currentText()
-            # Przypisywanie nowych parametrów wizualnych jeśli zmieniono typ elementu:
-            if not (self.current_E_type == new_E_type):
-                new_visuals = self.canvas.element_type[new_E_type]['v_params']
-                self.visual_dict['visual_parameters'] = new_visuals.copy()
+
+            if self.current_E_type != new_E_type and self.loaded_id in self.canvas.elementOBJ_visuals:
+                vis_copy = copy.deepcopy(self.canvas.elementOBJ_visuals[self.loaded_id])
+                vis_copy['element_type'] = new_E_type
+                vis_copy['visual_parameters'] = self.canvas.element_type[new_E_type]['v_params'].copy()
+                self.canvas.set_element_visuals(self.loaded_id, vis_copy, e_type = new_E_type)
             return
 
     # Funkcja otwierająca dilog symboli:
@@ -9171,8 +9133,7 @@ class EditElementDialog(QDialog):
         self.canvas.make_OBJ_lists()
         # odświerzenie GUI
         self.build_GUI()
-        
-        
+           
     # Funkcja zamykająca okno
     def apply_close_dialog(self):
         self.apply_changes()
@@ -9307,16 +9268,11 @@ class DiscretizateElementDialog(QDialog):
         x2 = node_2["coordinates"]["X"]
         z2 = node_2["coordinates"]["Z"]
 
-        # Wyznaczenie początkowych wolnych ID dla nowych węzłów i elementów
         next_node_id = max(self.canvas.nodes.keys()) + 1 if self.canvas.nodes else 1
         next_el_id = max(self.canvas.elements.keys()) + 1 if self.canvas.elements else 1
 
-        # Domyślne więzy dla nowych węzłów pośrednich (wszystkie swobodne)
         default_constraint = {dof: False for dof in node_1["constraint"].keys()}
 
-        # Dobór szablonu wizualnego dla nowych (wolnych) węzłów:
-        # jeśli node_1 lub node_2 jest wolny (3x False) -> kopiujemy jego nodeOBJ_visuals,
-        # w przeciwnym razie bierzemy domyślny 'Free' z self.canvas.support_type
         is_node_1_free = not any(node_1["constraint"].values())
         is_node_2_free = not any(node_2["constraint"].values())
 
@@ -9325,10 +9281,8 @@ class DiscretizateElementDialog(QDialog):
         elif is_node_2_free and node_2_id in self.canvas.nodeOBJ_visuals:
             free_node_visual_template = copy.deepcopy(self.canvas.nodeOBJ_visuals[node_2_id])
         else:
-            free_node_visual_template = {
-                "support_type": "Free",
-                "visual_parameters": copy.deepcopy(self.canvas.support_type["Free"]["v_params"])
-            }
+            free_node_visual_template = self.canvas.get_default_node_visuals("Free")
+
         edge_node_visuals = copy.deepcopy(free_node_visual_template)
         no_label_params = {
                 'x_offset': 0.05,
@@ -9339,8 +9293,7 @@ class DiscretizateElementDialog(QDialog):
         }
         free_node_visual_template.update({"label": no_label_params})
 
-
-        # 2. Tworzenie (n_div - 1) nowych węzłów pośrednich + ich słowników wizualnych
+        # 2. Tworzenie (n_div - 1) nowych węzłów pośrednich
         new_node_ids = []
 
         if self.canvas.data_type == "symbolic":
@@ -9359,7 +9312,7 @@ class DiscretizateElementDialog(QDialog):
                         "Z": coord_z
                     }
                 }
-                self.canvas.nodeOBJ_visuals[next_node_id] = copy.deepcopy(free_node_visual_template)
+                self.canvas.set_node_visuals(next_node_id, free_node_visual_template, s_type = "Free")
                 new_node_ids.append(next_node_id)
                 next_node_id += 1
         else:
@@ -9386,22 +9339,19 @@ class DiscretizateElementDialog(QDialog):
                         "Z": z1_f + i * dz
                     }
                 }
-                if i == 1:
-                    self.canvas.nodeOBJ_visuals[next_node_id] = copy.deepcopy(edge_node_visuals)
-                elif i == n_div:
-                    self.canvas.nodeOBJ_visuals[next_node_id] = copy.deepcopy(edge_node_visuals)
+                if i == 1 or i == n_div:
+                    self.canvas.set_node_visuals(next_node_id, edge_node_visuals, s_type = "Free")
                 else:
-                    self.canvas.nodeOBJ_visuals[next_node_id] = copy.deepcopy(free_node_visual_template)
+                    self.canvas.set_node_visuals(next_node_id, free_node_visual_template, s_type = "Free")
                 new_node_ids.append(next_node_id)
                 next_node_id += 1
 
-        # 3. Tworzenie łańcucha węzłów: [node_1_id, new_1, ..., new_(n-1), node_2_id]
+        # 3. Tworzenie łańcucha węzłów
         chain_nodes = [node_1_id] + new_node_ids + [node_2_id]
 
         # 4. Aktualizacja oryginalnego elementu oraz dodanie pozostałych (n_div - 1) elementów
-        #    wraz z kopiami self.canvas.elementOBJ_visuals[main_e_id]
         template_el = copy.deepcopy(main_el_dict)
-        template_el_visual = copy.deepcopy(self.canvas.elementOBJ_visuals[main_e_id])
+        template_el_visual = copy.deepcopy(self.canvas.get_element_visuals(main_e_id))
         template_in_el_visual = copy.deepcopy(template_el_visual)
         template_in_el_visual["label"] = {
                                             'x_offset': 0.1,
@@ -9411,11 +9361,9 @@ class DiscretizateElementDialog(QDialog):
                                             'transparency' : 0
                                             }
 
-        # Pierwszy odcinek nadpisuje istniejący main_e_id (jego elementOBJ_visuals już istnieje)
         self.canvas.elements[main_e_id]["node_1_id"] = chain_nodes[0]
         self.canvas.elements[main_e_id]["node_2_id"] = chain_nodes[1]
 
-        # Kolejne odcinki dostają nowe ID oraz kopie danych i parametrów wizualnych
         for i in range(1, n_div):
             new_el = copy.deepcopy(template_el)
             if "id" in new_el:
@@ -9424,12 +9372,10 @@ class DiscretizateElementDialog(QDialog):
             new_el["node_2_id"] = chain_nodes[i + 1]
 
             self.canvas.elements[next_el_id] = new_el
-            if i == 1:
-                self.canvas.elementOBJ_visuals[next_el_id] = copy.deepcopy(template_el_visual)
-            elif i == n_div:
-                self.canvas.elementOBJ_visuals[next_el_id] = copy.deepcopy(template_el_visual)
+            if i == 1 or i == n_div:
+                self.canvas.set_element_visuals(next_el_id, template_el_visual)
             else:
-                self.canvas.elementOBJ_visuals[next_el_id] = copy.deepcopy(template_in_el_visual)
+                self.canvas.set_element_visuals(next_el_id, template_in_el_visual)
             next_el_id += 1
 
         # 5. Odświeżenie siatki na canvasie
@@ -12539,6 +12485,66 @@ class MeshCanvas(FigureCanvas):
         self.clear_mesh()
         self.cross_sections = copy.deepcopy(self.system_sections)
 
+#========== Pomocnicze funkcje parametrów wizualnych (brak wpisu = domyślny)
+
+    def get_default_element_visuals(self, e_type):
+        if e_type not in self.element_type:
+            e_type = 'unknown_element'
+        return {
+            'element_type': e_type,
+            'visual_parameters': copy.deepcopy(self.element_type[e_type]['v_params']),
+            'label': copy.deepcopy(self.default_element_label_params)
+        }
+
+    def get_element_visuals(self, e_id, MessageBox = False, log = False):
+        if e_id in self.elementOBJ_visuals:
+            return self.elementOBJ_visuals[e_id]
+        e_type = self.map_element_type(e_id, MessageBox = MessageBox, log = log)
+        return self.get_default_element_visuals(e_type)
+
+    def is_default_element_visuals(self, e_type, vis_dict):
+        default_vis = self.get_default_element_visuals(e_type)
+        v_params = vis_dict.get('visual_parameters', default_vis['visual_parameters'])
+        label_params = vis_dict.get('label', default_vis['label'])
+        return v_params == default_vis['visual_parameters'] and label_params == default_vis['label']
+
+    def set_element_visuals(self, e_id, vis_dict, e_type = None):
+        if e_type is None:
+            e_type = self.map_element_type(e_id, MessageBox = False, log = False)
+        if self.is_default_element_visuals(e_type, vis_dict):
+            self.elementOBJ_visuals.pop(e_id, None)
+        else:
+            self.elementOBJ_visuals[e_id] = copy.deepcopy(vis_dict)
+
+    def get_default_node_visuals(self, s_type):
+        if s_type not in self.support_type:
+            s_type = 'unknown_support'
+        return {
+            'support_type': s_type,
+            'visual_parameters': copy.deepcopy(self.support_type[s_type]['v_params']),
+            'label': copy.deepcopy(self.default_node_label_params)
+        }
+
+    def get_node_visuals(self, n_id, MessageBox = False, log = False):
+        if n_id in self.nodeOBJ_visuals:
+            return self.nodeOBJ_visuals[n_id]
+        s_type = self.map_node_constraints(n_id, MessageBox = MessageBox, log = log)
+        return self.get_default_node_visuals(s_type)
+
+    def is_default_node_visuals(self, s_type, vis_dict):
+        default_vis = self.get_default_node_visuals(s_type)
+        v_params = vis_dict.get('visual_parameters', default_vis['visual_parameters'])
+        label_params = vis_dict.get('label', default_vis['label'])
+        return v_params == default_vis['visual_parameters'] and label_params == default_vis['label']
+
+    def set_node_visuals(self, n_id, vis_dict, s_type = None):
+        if s_type is None:
+            s_type = self.map_node_constraints(n_id, MessageBox = False, log = False)
+        if self.is_default_node_visuals(s_type, vis_dict):
+            self.nodeOBJ_visuals.pop(n_id, None)
+        else:
+            self.nodeOBJ_visuals[n_id] = copy.deepcopy(vis_dict)
+
 #========== Elementy
 
     # Funkcja generowania słownika elementów
@@ -12597,8 +12603,6 @@ class MeshCanvas(FigureCanvas):
             else:
                 warning_msg(self.elements[e_id]["section_id"], e_id, "cross_section")
                 check_property_presence(self.elements[e_id]["section_id"], e_id, "cross_section", self.cross_sections)
-            
-            
 
         return
 
@@ -12618,7 +12622,7 @@ class MeshCanvas(FigureCanvas):
             self.mesh_directory_values_ERROR_log.append(f"Could not find element type for element id: {e_id}, \n Element type has to be assigned before conducting calculations")
         return mapped_type
     
-    # Funkcja tworząca słownik parametrów wizualnych elementów
+    # Funkcja tworząca słownik parametrów wizualnych elementów (zapisuje tylko niestandardowe)
     def unpack_elementOBJ_visuals(self, MessageBox = True, log = False):
         self.elementOBJ_visuals = {}
         # Bezpieczne pobranie zapisanych wizualiów (jeśli plik je posiada)
@@ -12629,18 +12633,15 @@ class MeshCanvas(FigureCanvas):
             str_e_id = str(e_id)
 
             if str_e_id in saved_visuals:
-                raw_params = saved_visuals[str_e_id].get("visual_parameters", self.element_type[e_type]['v_params'])
-                v_params = raw_params.copy()
-                label_params = saved_visuals[str_e_id].get("label", copy.deepcopy(self.default_element_label_params))
-            else:
-                raw_params = self.element_type[e_type]['v_params']
-                v_params = raw_params.copy()
-                label_params = copy.deepcopy(self.default_element_label_params)
-            self.elementOBJ_visuals[e_id] = {
-                                'element_type' : e_type,
-                                'visual_parameters' : v_params,
-                                'label': label_params 
-                            }
+                saved_entry = saved_visuals[str_e_id]
+                v_params = copy.deepcopy(saved_entry.get("visual_parameters", self.element_type[e_type]['v_params']))
+                label_params = copy.deepcopy(saved_entry.get("label", self.default_element_label_params))
+                vis_dict = {
+                    'element_type': e_type,
+                    'visual_parameters': v_params,
+                    'label': label_params
+                }
+                self.set_element_visuals(e_id, vis_dict, e_type = e_type)
 
 #========== Węzły
 
@@ -12730,7 +12731,7 @@ class MeshCanvas(FigureCanvas):
                     self.mesh_directory_values_ERROR_log.append(f"Could not find support for node id: {n_id}, Node constraint need to be updated")
                 return mapped_support
             
-    # Funkcja generowania/pobierania słownika wizualnych parametrów węzła:
+    # Funkcja generowania/pobierania słownika wizualnych parametrów węzła (zapisuje tylko niestandardowe):
     def unpack_nodeOBJ_visuals(self, MessageBox = True, log = False):
         self.nodeOBJ_visuals = {}
         # Bezpieczne pobranie zapisanych wizualiów (jeśli plik je posiada)
@@ -12743,22 +12744,15 @@ class MeshCanvas(FigureCanvas):
             str_n_id = str(n_id)
         
             if str_n_id in saved_visuals:
-                # Węzeł ma zapisane własne parametry w pliku
-                raw_params = saved_visuals[str_n_id].get("visual_parameters", self.support_type[s_type]['v_params'])
-                v_params = raw_params.copy()
-                label_params = saved_visuals[str_n_id].get("label", copy.deepcopy(self.default_node_label_params))
-            else:
-                # Brak danych w pliku - ładujemy startowe parametry z bazy statycznej
-                raw_params = self.support_type[s_type]['v_params']
-                v_params = raw_params.copy()
-                label_params = copy.deepcopy(self.default_node_label_params)
-            
-            # Zapisanie kompletnego stanu do pamięci płótna
-            self.nodeOBJ_visuals[n_id] = {
+                saved_entry = saved_visuals[str_n_id]
+                v_params = copy.deepcopy(saved_entry.get("visual_parameters", self.support_type[s_type]['v_params']))
+                label_params = copy.deepcopy(saved_entry.get("label", self.default_node_label_params))
+                vis_dict = {
                     'support_type': s_type,
                     'visual_parameters': v_params,
                     'label': label_params
-                    }
+                }
+                self.set_node_visuals(n_id, vis_dict, s_type = s_type)
 
 #========== Pobieranie innych danych:
     
@@ -13014,17 +13008,17 @@ class MeshCanvas(FigureCanvas):
     def draw_spring(self, e_id, MessageBox = True, log = False):
         # Pobranie podstawowych danych
         x_1, z_1, x_2, z_2, L, theta, no_node_flag = self.get_element_vector(e_id, MessageBox, log)   
-        def draw():
+        def draw(v_params):
             # Pobranie parametrów:
-            aspect_ratio = float(self.elementOBJ_visuals[e_id]['visual_parameters']['aspect_ratio'])
-            coil_num = int(self.elementOBJ_visuals[e_id]['visual_parameters']['coil_num'])
-            spring_lead_param = float(self.elementOBJ_visuals[e_id]['visual_parameters']['spring_lead'])
+            aspect_ratio = float(v_params['aspect_ratio'])
+            coil_num = int(v_params['coil_num'])
+            spring_lead_param = float(v_params['spring_lead'])
             spring_lead = spring_lead_param * L / aspect_ratio
-            start_offset_param = float(self.elementOBJ_visuals[e_id]['visual_parameters']['start_offset'])
+            start_offset_param = float(v_params['start_offset'])
             start_offset = start_offset_param * L / aspect_ratio
-            element_line_type = self.elementOBJ_visuals[e_id]['visual_parameters']['element_line_type']
-            element_color = self.elementOBJ_visuals[e_id]['visual_parameters']['element_color']
-            transparency = float(self.elementOBJ_visuals[e_id]['visual_parameters']['transparency'])
+            element_line_type = v_params['element_line_type']
+            element_color = v_params['element_color']
+            transparency = float(v_params['transparency'])
             width = L / aspect_ratio
             # Koordynaty dla pierwszej i ostatniej lini (część prostego odcinka sprężyny)
             x_lead_1 = [start_offset, spring_lead + start_offset]
@@ -13064,38 +13058,31 @@ class MeshCanvas(FigureCanvas):
             # rysowanie zaznaczenia na wypadek braku węzła
             if no_node_flag:
                 drawn_elementOBJ_local['highlight'], drawn_elementOBJ_local['highlight_text'] = self.draw_element_highlight(e_id, edge_color = 'red', marker_shape = 'o', marker_size = 40, highlight_text = f"E_{e_id} NODE NOT ALLOCATED", font_size = 10, font_color = 'red')
-            else:
-                pass
 
             return drawn_elementOBJ_local
 
         # Zabezpieczenie przed wadliwymi wartościami słownika danych wizualnych    
         try:
-            # Próba rysowania i zwrócenie wygenerowanych obiektów
-            return draw()
+            v_params = self.get_element_visuals(e_id)['visual_parameters']
+            return draw(v_params)
         except (KeyError, ValueError, TypeError) as e:
-            # Informacja o błędzie
             if MessageBox:
                 QMessageBox.warning(self,
                                 "Element object canvas failure",
                                 f"Unexpected element visual parameter. \nTo prevent crashes visual element properties has been restored to default.\nError log:\n{e}")
-            
-            # Nadpisanie parametrów wizualnych na domyślne
-            new_params = self.element_type['2N2DOF_Bar']['v_params']
-            self.elementOBJ_visuals[e_id]['visual_parameters'] = new_params.copy()
-            
-            # Próba rysowania z poprawnymi parametrami i zwrócenie obiektów
-            return draw()   
+            self.elementOBJ_visuals.pop(e_id, None)
+            v_params = self.get_element_visuals(e_id)['visual_parameters']
+            return draw(v_params)   
 
     # Funkcja rysowania pręta:
     def draw_rod(self, e_id, MessageBox = True, log = False):
         # Pobranie podstawowych danych
         x_1, z_1, x_2, z_2, L, theta, no_node_flag = self.get_element_vector(e_id, MessageBox, log) 
-        def draw():
+        def draw(v_params):
             # Pobranie parametrów:
-            aspect_ratio = float(self.elementOBJ_visuals[e_id]['visual_parameters']['aspect_ratio'])
+            aspect_ratio = float(v_params['aspect_ratio'])
             try:
-                if str(self.elementOBJ_visuals[e_id]['visual_parameters']['real_aspect_ratio'].strip().lower()) in ("yes", "true", "1"):
+                if str(v_params['real_aspect_ratio'].strip().lower()) in ("yes", "true", "1"):
                     max_z = self.cross_sections[self.elements[e_id]["section_id"]]["properties"]["max_z"]
                     abs_val, val_flag = self.validate_val(val = max_z, symbol_key = "length")
                     if val_flag:
@@ -13106,14 +13093,14 @@ class MeshCanvas(FigureCanvas):
                     width = L / aspect_ratio
             except Exception:
                 width = L / aspect_ratio
-            start_offset_param = float(self.elementOBJ_visuals[e_id]['visual_parameters']['start_offset'])
+            start_offset_param = float(v_params['start_offset'])
             start_offset = start_offset_param * L / aspect_ratio
-            element_line_type = self.elementOBJ_visuals[e_id]['visual_parameters']['element_line_type']
-            element_color = self.elementOBJ_visuals[e_id]['visual_parameters']['element_color']
-            transparency = float(self.elementOBJ_visuals[e_id]['visual_parameters']['transparency'])
-            symbol_line_type = self.elementOBJ_visuals[e_id]['visual_parameters']['symbol_line_type']
-            symbol_color = self.elementOBJ_visuals[e_id]['visual_parameters']['symbol_color']
-            symbol_transparency = float(self.elementOBJ_visuals[e_id]['visual_parameters']['symbol_transparency'])
+            element_line_type = v_params['element_line_type']
+            element_color = v_params['element_color']
+            transparency = float(v_params['transparency'])
+            symbol_line_type = v_params['symbol_line_type']
+            symbol_color = v_params['symbol_color']
+            symbol_transparency = float(v_params['symbol_transparency'])
             
             arrow_length = (L - 2 * start_offset)/4 # Określa długość "strzałki" wewnątrz pręta
             arr_h = width/4 # określa "wysokość" grota strzałki
@@ -13128,13 +13115,13 @@ class MeshCanvas(FigureCanvas):
             x_a_flat = [L_05 - arrow_length/2 + arr_l, L_05 - arrow_length/2, L_05 + arrow_length/2, L_05 + arrow_length/2 - arr_l]
             z_a_flat = [arr_h, 0, 0, -arr_h]
 
-            # Konwersja standardowych list na tablice numpy, chodzi o to by móc całą tablicę przemnożyć razy skalar lub do karzdego elementu dodać skalar
+            # Konwersja standardowych list na tablice numpy
             x_flat = np.array(x_flat)
             z_flat = np.array(z_flat)
             x_a_flat = np.array(x_a_flat)
             z_a_flat = np.array(z_a_flat)
     
-            # Równanie obrotu p kąt theta, zwraca sprężynę obróconą ale o początku w punkcie (0,0)
+            # Równanie obrotu o kąt theta
             x_rot = x_flat * np.cos(theta) - z_flat * np.sin(theta)
             z_rot = x_flat * np.sin(theta) + z_flat * np.cos(theta)
             x_a_rot = x_a_flat * np.cos(theta) - z_a_flat * np.sin(theta)
@@ -13154,38 +13141,31 @@ class MeshCanvas(FigureCanvas):
             # rysowanie zaznaczenia na wypadek braku węzła
             if no_node_flag:
                 drawn_elementOBJ_local['highlight'], drawn_elementOBJ_local['highlight_text'] = self.draw_element_highlight(e_id, edge_color = 'red', marker_shape = 'o', marker_size = 40, highlight_text = f"E_{e_id} NODE NOT ALLOCATED", font_size = 10, font_color = 'red')
-            else:
-                pass
 
             return drawn_elementOBJ_local
 
         # Zabezpieczenie przed wadliwymi wartościami słownika danych wizualnych    
         try:
-            # Próba rysowania i zwrócenie wygenerowanych obiektów
-            return draw()
+            v_params = self.get_element_visuals(e_id)['visual_parameters']
+            return draw(v_params)
         except (KeyError, ValueError, TypeError) as e:
-            # Informacja o błędzie
             if MessageBox:
                 QMessageBox.warning(self,
                                 "Element object canvas failure",
                                 f"Unexpected element visual parameter. \nTo prevent crashes visual element properties has been restored to default.\nError log:\n{e}")
-            # Nadpisanie parametrów wizualnych na domyślne
-            new_params = self.element_type['2N2DOF_Bar']['v_params']
-            self.elementOBJ_visuals[e_id]['visual_parameters'] = new_params.copy()
-            
-            # Próba rysowania z poprawnymi parametrami i zwrócenie obiektów
-            return draw()
+            self.elementOBJ_visuals.pop(e_id, None)
+            v_params = self.get_element_visuals(e_id)['visual_parameters']
+            return draw(v_params)
 
     # Funkcja rysowania belki:
     def draw_beam(self, e_id, MessageBox = True, log = False):
         # Pobranie podstawowych danych
         x_1, z_1, x_2, z_2, L, theta, no_node_flag = self.get_element_vector(e_id, MessageBox, log)    
-        def draw():
+        def draw(v_params):
             # Pobranie parametrów:
-            # Pobranie parametrów:
-            aspect_ratio = float(self.elementOBJ_visuals[e_id]['visual_parameters']['aspect_ratio'])
+            aspect_ratio = float(v_params['aspect_ratio'])
             try:
-                if str(self.elementOBJ_visuals[e_id]['visual_parameters']['real_aspect_ratio'].strip().lower()) in ("yes", "true", "1"):
+                if str(v_params['real_aspect_ratio'].strip().lower()) in ("yes", "true", "1"):
                     max_z = self.cross_sections[self.elements[e_id]["section_id"]]["properties"]["max_z"]
                     abs_val, val_flag = self.validate_val(val = max_z, symbol_key = "length")
                     if val_flag:
@@ -13196,20 +13176,20 @@ class MeshCanvas(FigureCanvas):
                     width = L / aspect_ratio
             except Exception:
                 width = L / aspect_ratio
-            start_offset_param = float(self.elementOBJ_visuals[e_id]['visual_parameters']['start_offset'])
+            start_offset_param = float(v_params['start_offset'])
             start_offset = start_offset_param * L / aspect_ratio
-            element_line_type = self.elementOBJ_visuals[e_id]['visual_parameters']['element_line_type']
-            element_color = self.elementOBJ_visuals[e_id]['visual_parameters']['element_color']
-            transparency = float(self.elementOBJ_visuals[e_id]['visual_parameters']['transparency'])
-            symbol_line_type = self.elementOBJ_visuals[e_id]['visual_parameters']['symbol_line_type']
-            symbol_color = self.elementOBJ_visuals[e_id]['visual_parameters']['symbol_color']
-            symbol_transparency = float(self.elementOBJ_visuals[e_id]['visual_parameters']['symbol_transparency'])
+            element_line_type = v_params['element_line_type']
+            element_color = v_params['element_color']
+            transparency = float(v_params['transparency'])
+            symbol_line_type = v_params['symbol_line_type']
+            symbol_color = v_params['symbol_color']
+            symbol_transparency = float(v_params['symbol_transparency'])
 
             arrow_length = (L - 2 * start_offset)/4 # Określa długość "strzałki" wewnątrz pręta
             arr_h = width / 3 # określa "wysokość" grota strzałki
             width_05 = width / 2
             L_05 = L / 2
-            # Punkty rysowania prostokątnej części pręta (aby domknąć prostokąt potrzeba 5 punktu (kolejno punkty: 1 -> 2 -> 3 -> 4 -> 1))
+            # Punkty rysowania prostokątnej części pręta
             x_flat = [start_offset, start_offset, L - start_offset, L - start_offset, start_offset]
             z_flat = [-width_05, width_05, width_05, -width_05, -width_05]
             
@@ -13217,13 +13197,13 @@ class MeshCanvas(FigureCanvas):
             x_a_flat = [L_05 - arrow_length/2, L_05 - arrow_length/2, L_05 + arrow_length/2, L_05 + arrow_length/2]
             z_a_flat = [arr_h, 0, 0, -arr_h]
             
-            # Konwersja standardowych list na tablice numpy, chodzi o to by móc całą tablicę przemnożyć razy skalar lub do karzdego elementu dodać skalar
+            # Konwersja standardowych list na tablice numpy
             x_flat = np.array(x_flat)
             z_flat = np.array(z_flat)
             x_a_flat = np.array(x_a_flat)
             z_a_flat = np.array(z_a_flat)
     
-            # Równanie obrotu o kąt theta, zwraca sprężynę obróconą ale o początku w punkcie (0,0)
+            # Równanie obrotu o kąt theta
             x_rot = x_flat * np.cos(theta) - z_flat * np.sin(theta)
             z_rot = x_flat * np.sin(theta) + z_flat * np.cos(theta)
             x_a_rot = x_a_flat * np.cos(theta) - z_a_flat * np.sin(theta)
@@ -13242,38 +13222,31 @@ class MeshCanvas(FigureCanvas):
             # rysowanie zaznaczenia na wypadek braku węzła
             if no_node_flag:
                 drawn_elementOBJ_local['highlight'], drawn_elementOBJ_local['highlight_text'] = self.draw_element_highlight(e_id, edge_color = 'red', marker_shape = 'o', marker_size = 40, highlight_text = f"E_{e_id} NODE NOT ALLOCATED", font_size = 10, font_color = 'red')
-            else:
-                pass
 
             return drawn_elementOBJ_local
         
         # Zabezpieczenie przed wadliwymi wartościami słownika danych wizualnych    
         try:
-            # Próba rysowania i zwrócenie wygenerowanych obiektów
-            return draw()
+            v_params = self.get_element_visuals(e_id)['visual_parameters']
+            return draw(v_params)
         except (KeyError, ValueError, TypeError) as e:
-            # Informacja o błędzie
             if MessageBox:
                 QMessageBox.warning(self,
                                 "Element object canvas failure",
                                 f"Unexpected element visual parameter. \nTo prevent crashes visual element properties has been restored to default.\nError log:\n{e}")
-            # Nadpisanie parametrów wizualnych na domyślne
-            new_params = self.element_type['2N4DOF_EB']['v_params']
-            self.elementOBJ_visuals[e_id]['visual_parameters'] = new_params.copy()
-            
-            # Próba rysowania z poprawnymi parametrami i zwrócenie obiektów
-            return draw()
+            self.elementOBJ_visuals.pop(e_id, None)
+            v_params = self.get_element_visuals(e_id)['visual_parameters']
+            return draw(v_params)
            
     # Funkcja rysowania ramy:
     def draw_frameEl(self, e_id, MessageBox = True, log = False):
         # Pobranie podstawowych danych
         x_1, z_1, x_2, z_2, L, theta, no_node_flag = self.get_element_vector(e_id, MessageBox, log) 
-        def draw():
+        def draw(v_params):
             # Pobranie parametrów:
-            # Pobranie parametrów:
-            aspect_ratio = float(self.elementOBJ_visuals[e_id]['visual_parameters']['aspect_ratio'])
+            aspect_ratio = float(v_params['aspect_ratio'])
             try:
-                if str(self.elementOBJ_visuals[e_id]['visual_parameters']['real_aspect_ratio'].strip().lower()) in ("yes", "true", "1"):
+                if str(v_params['real_aspect_ratio'].strip().lower()) in ("yes", "true", "1"):
                     max_z = self.cross_sections[self.elements[e_id]["section_id"]]["properties"]["max_z"]
                     abs_val, val_flag = self.validate_val(val = max_z, symbol_key = "length")
                     if val_flag:
@@ -13284,21 +13257,21 @@ class MeshCanvas(FigureCanvas):
                     width = L / aspect_ratio
             except Exception:
                 width = L / aspect_ratio
-            start_offset_param = float(self.elementOBJ_visuals[e_id]['visual_parameters']['start_offset'])
+            start_offset_param = float(v_params['start_offset'])
             start_offset = start_offset_param * L / aspect_ratio
-            element_line_type = self.elementOBJ_visuals[e_id]['visual_parameters']['element_line_type']
-            element_color = self.elementOBJ_visuals[e_id]['visual_parameters']['element_color']
-            transparency = float(self.elementOBJ_visuals[e_id]['visual_parameters']['transparency'])
-            symbol_line_type = self.elementOBJ_visuals[e_id]['visual_parameters']['symbol_line_type']
-            symbol_color = self.elementOBJ_visuals[e_id]['visual_parameters']['symbol_color']
-            symbol_transparency = float(self.elementOBJ_visuals[e_id]['visual_parameters']['symbol_transparency'])
+            element_line_type = v_params['element_line_type']
+            element_color = v_params['element_color']
+            transparency = float(v_params['transparency'])
+            symbol_line_type = v_params['symbol_line_type']
+            symbol_color = v_params['symbol_color']
+            symbol_transparency = float(v_params['symbol_transparency'])
             
             arrow_length = (L - 2 * start_offset)/8 # Określa długość "strzałki" wewnątrz pręta
             arr_l = arrow_length/6 # określa długość grota strzałki
             arr_h = width / 4 # określa "wysokość" grota strzałki
             width_05 = width / 2
             L_05 = L / 2
-            # Punkty rysowania prostokątnej części pręta (aby domknąć prostokąt potrzeba 5 punktu (kolejno punkty: 1 -> 2 -> 3 -> 4 -> 1))
+            # Punkty rysowania prostokątnej części pręta
             x_flat = [start_offset, start_offset, L - start_offset, L - start_offset, start_offset]
             z_flat = [-width_05, width_05, width_05, -width_05, -width_05]
             
@@ -13315,13 +13288,13 @@ class MeshCanvas(FigureCanvas):
                         L_05 + arrow_length/2 ]
             z_a_flat = [0, 0, arr_h, -arr_h, 0, 0, arr_h, -arr_h, 0, 0]
             
-            # Konwersja standardowych list na tablice numpy, chodzi o to by móc całą tablicę przemnożyć razy skalar lub do karzdego elementu dodać skalar
+            # Konwersja standardowych list na tablice numpy
             x_flat = np.array(x_flat)
             z_flat = np.array(z_flat)
             x_a_flat = np.array(x_a_flat)
             z_a_flat = np.array(z_a_flat)
 
-            # Równanie obrotu p kąt theta, zwraca sprężynę obróconą ale o początku w punkcie (0,0)
+            # Równanie obrotu o kąt theta
             x_rot = x_flat * np.cos(theta) - z_flat * np.sin(theta)
             z_rot = x_flat * np.sin(theta) + z_flat * np.cos(theta)
             x_a_rot = x_a_flat * np.cos(theta) - z_a_flat * np.sin(theta)
@@ -13340,46 +13313,40 @@ class MeshCanvas(FigureCanvas):
             # rysowanie zaznaczenia na wypadek braku węzła
             if no_node_flag:
                 drawn_elementOBJ_local['highlight'], drawn_elementOBJ_local['highlight_text'] = self.draw_element_highlight(e_id, edge_color = 'red', marker_shape = 'o', marker_size = 40, highlight_text = f"E_{e_id} NODE NOT ALLOCATED", font_size = 10, font_color = 'red')
-            else:
-                pass
 
             return drawn_elementOBJ_local
 
         # Zabezpieczenie przed wadliwymi wartościami słownika danych wizualnych    
         try:
-            # Próba rysowania i zwrócenie wygenerowanych obiektów
-            return draw()
+            v_params = self.get_element_visuals(e_id)['visual_parameters']
+            return draw(v_params)
         except (KeyError, ValueError, TypeError) as e:
-            # Informacja o błędzie
             if MessageBox:
                 QMessageBox.warning(self,
                                 "Element object canvas failure",
                                 f"Unexpected element visual parameter. \nTo prevent crashes visual element properties has been restored to default.\nError log:\n{e}")
-            # Nadpisanie parametrów wizualnych na domyślne
-            new_params = self.element_type['2N6DOF_EB']['v_params']
-            self.elementOBJ_visuals[e_id]['visual_parameters'] = new_params.copy()
-            
-            # Próba rysowania z poprawnymi parametrami i zwrócenie obiektów
-            return draw()
+            self.elementOBJ_visuals.pop(e_id, None)
+            v_params = self.get_element_visuals(e_id)['visual_parameters']
+            return draw(v_params)
         
     # Funkcja rysująca nieznany element:
     def draw_unknown_element(self, e_id, MessageBox = True, log = False):
         # Pobranie podstawowych danych
         x_1, z_1, x_2, z_2, L, theta, no_node_flag = self.get_element_vector(e_id, MessageBox, log)  
-        def draw():
+        def draw(v_params):
             # Pobranie parametrów:
-            element_line_type = self.elementOBJ_visuals[e_id]['visual_parameters']['element_line_type']
-            element_color = self.elementOBJ_visuals[e_id]['visual_parameters']['element_color']
-            transparency = float(self.elementOBJ_visuals[e_id]['visual_parameters']['transparency'])
-            symbol_color = self.elementOBJ_visuals[e_id]['visual_parameters']['symbol_color']
-            symbol_size = float(self.elementOBJ_visuals[e_id]['visual_parameters']['symbol_size'])
-            symbol_offset_x = float(self.elementOBJ_visuals[e_id]['visual_parameters']['symbol_offset_x'])
+            element_line_type = v_params['element_line_type']
+            element_color = v_params['element_color']
+            transparency = float(v_params['transparency'])
+            symbol_color = v_params['symbol_color']
+            symbol_size = float(v_params['symbol_size'])
+            symbol_offset_x = float(v_params['symbol_offset_x'])
             symbol_offset_x = symbol_offset_x * L
-            symbol_offset_z = float(self.elementOBJ_visuals[e_id]['visual_parameters']['symbol_offset_z'])
+            symbol_offset_z = float(v_params['symbol_offset_z'])
             symbol_offset_z = symbol_offset_z * L
-            symbol_transparency = float(self.elementOBJ_visuals[e_id]['visual_parameters']['symbol_transparency'])
+            symbol_transparency = float(v_params['symbol_transparency'])
             L_075 = L * 0.75
-            # Punkty rysowania prostokątnej części pręta (aby domknąć prostokąt potrzeba 5 punktu (kolejno punkty: 1 -> 2 -> 3 -> 4 -> 1))
+            # Punkty rysowania linii
             x_flat = [0, L]
             z_flat = [0, 0]
             
@@ -13387,13 +13354,13 @@ class MeshCanvas(FigureCanvas):
             x_sym_flat = L_075 + symbol_offset_x
             z_sym_flat = symbol_offset_z
             
-            # Konwersja standardowych list na tablice numpy, chodzi o to by móc całą tablicę przemnożyć razy skalar lub do karzdego elementu dodać skalar
+            # Konwersja standardowych list na tablice numpy
             x_flat = np.array(x_flat)
             z_flat = np.array(z_flat)
             x_sym_flat = np.array(x_sym_flat)
             z_sym_flat = np.array(z_sym_flat)
 
-            # Równanie obrotu p kąt theta, zwraca sprężynę obróconą ale o początku w punkcie (0,0)
+            # Równanie obrotu o kąt theta
             x_rot = x_flat * np.cos(theta) - z_flat * np.sin(theta)
             z_rot = x_flat * np.sin(theta) + z_flat * np.cos(theta)
             x_sym_rot = x_sym_flat * np.cos(theta) - z_sym_flat * np.sin(theta)
@@ -13404,7 +13371,7 @@ class MeshCanvas(FigureCanvas):
             z_final = z_rot + z_1
             x_sym_final = x_sym_rot + x_1
             z_sym_final = z_sym_rot + z_1
-            # Rysowanie ramy:
+            # Rysowanie:
             drawn_elementOBJ_local = {}
             drawn_elementOBJ_local['element'] = self.axes.plot(x_final, z_final, linestyle = element_line_type, linewidth = self.canvas_settings_dict['thicc_line'], color = element_color, alpha = transparency)
             drawn_elementOBJ_local['symbol'] = self.axes.text(x_sym_final, z_sym_final, "???", fontsize = symbol_size, color = symbol_color, alpha = symbol_transparency)
@@ -13412,40 +13379,34 @@ class MeshCanvas(FigureCanvas):
             # rysowanie zaznaczenia na wypadek braku węzła
             if no_node_flag:
                 drawn_elementOBJ_local['highlight'], drawn_elementOBJ_local['highlight_text'] = self.draw_element_highlight(e_id, edge_color = 'red', marker_shape = 'o', marker_size = 40, highlight_text = f"E_{e_id} NODE NOT ALLOCATED", font_size = 10, font_color = 'red')
-            else:
-                pass
 
             return drawn_elementOBJ_local
         
         # Zabezpieczenie przed wadliwymi wartościami słownika danych wizualnych    
         try:
-            # Próba rysowania i zwrócenie wygenerowanych obiektów
-            return draw()
+            v_params = self.get_element_visuals(e_id)['visual_parameters']
+            return draw(v_params)
         except (KeyError, ValueError, TypeError) as e:
-            # Informacja o błędzie
             if MessageBox:
                 QMessageBox.warning(self,
                                 "Element object canvas failure",
                                 f"Unexpected element visual parameter. \nTo prevent crashes visual element properties has been restored to default.\nError log:\n{e}")
-            # Nadpisanie parametrów wizualnych na domyślne
-            new_params = self.element_type['unknown_element']['v_params']
-            self.elementOBJ_visuals[e_id]['visual_parameters'] = new_params.copy()
-            
-            # Próba rysowania z poprawnymi parametrami i zwrócenie obiektów
-            return draw()
+            self.elementOBJ_visuals.pop(e_id, None)
+            v_params = self.get_element_visuals(e_id)['visual_parameters']
+            return draw(v_params)
 
     # Funkcja rysująca label elementu
     def draw_element_label(self, e_id):
         x_1, z_1, x_2, z_2, L, theta, no_node_flag = self.get_element_vector(e_id, MessageBox = False, log = False)
-        def draw_label():
+        def draw_label(label_params):
             # Pobranie parametrów:
-            x_offset = float(self.elementOBJ_visuals[e_id]['label']['x_offset'])
+            x_offset = float(label_params['x_offset'])
             x_offset = x_offset * L
-            z_offset = float(self.elementOBJ_visuals[e_id]['label']['z_offset'])
+            z_offset = float(label_params['z_offset'])
             z_offset = z_offset * L
-            font_size = float(self.elementOBJ_visuals[e_id]['label']['font_size'])
-            color = self.elementOBJ_visuals[e_id]['label']['color']
-            transparency = float(self.elementOBJ_visuals[e_id]['label']['transparency'])
+            font_size = float(label_params['font_size'])
+            color = label_params['color']
+            transparency = float(label_params['transparency'])
             L_05 = L * 0.5
             # Punkty symbolu:
             x_sym_flat = L_05 + x_offset
@@ -13459,22 +13420,22 @@ class MeshCanvas(FigureCanvas):
             # Rysowanie labelu:
             self.drawn_elementOBJ[e_id]['label_obj'] = self.axes.text(x_sym_final, z_sym_final, f"e_{e_id}", fontsize = font_size, color = color, alpha = transparency)
 
-        # Sprawdzamy, czy słownik ma już zapisane parametry labelu
-        if "label" in self.elementOBJ_visuals[e_id]:
+        if e_id in self.elementOBJ_visuals and "label" in self.elementOBJ_visuals[e_id]:
             try:
-                draw_label()
+                draw_label(self.elementOBJ_visuals[e_id]['label'])
                 return
             except Exception as error:
                 QMessageBox.warning(self,
                                 "Element label Error",
                                 f"Couldnt load label for element id: {e_id}, unexpected parameters value\nError log:\n{error}")
-                # Nadpisujemy uszkodzone parametry poprawnymi domyślnymi
-                draw_label()
+                # Przywracamy domyślny label (zachowując ewentualne customowe visual_parameters)
+                vis_copy = copy.deepcopy(self.elementOBJ_visuals[e_id])
+                vis_copy['label'] = self.default_element_label_params.copy()
+                self.set_element_visuals(e_id, vis_copy)
+                draw_label(self.default_element_label_params)
                 return
         else:
-            # Jeśli nie ma, przypisujemy domyślne i rysujemy
-            self.elementOBJ_visuals[e_id]['label'] = self.default_element_label_params.copy()
-            draw_label()
+            draw_label(self.default_element_label_params)
             return
   
     # Funkcja rysująca elementy, zbierająca wszystko "do kupy":
@@ -13487,9 +13448,9 @@ class MeshCanvas(FigureCanvas):
                 self.remove_visualOBJ(item)
 
         # odczytujemy typ elementu:
-        e_type = self.elementOBJ_visuals[e_id].get('element_type', 'unknown_element')
-        # pobieramy funkcję rysującą (dano drugir get gdyby jakimś cudem 'type' było złe)
-        draw_func = self.element_type[e_type].get('function', self.draw_unknown_element)
+        e_type = self.map_element_type(e_id, MessageBox = False, log = False)
+        # pobieramy funkcję rysującą
+        draw_func = self.element_type.get(e_type, self.element_type['unknown_element']).get('function', self.draw_unknown_element)
         # Wywołanie wyspecjalizowanej funkcji (bloki EAFP wewnątrz zadbają o poprawność)
         self.drawn_elementOBJ[e_id] = draw_func(e_id, MessageBox, log)
         self.draw_element_label(e_id)
@@ -13630,39 +13591,33 @@ class MeshCanvas(FigureCanvas):
 
     # Podpora przegubowa nieprzesówna
     def draw_pinned_support(self, n_id, MessageBox = True, log = False):
-        # Parametry wyciągane bezpośrednio ze słownika params
-        # h wysokość trójkąta
-        # w szerokość podstawy
-        # Konwersja kąta ze stopni na radiany (dla wygody użytkownika GUI)
         x, z, no_node_flag = self.get_node_coordinates(n_id, MessageBox, log)
-        def draw():
+        def draw(v_params):
             # Pobieranie parametrów
-            w = float(self.nodeOBJ_visuals[n_id]['visual_parameters']['support_width'])
-            h = float(self.nodeOBJ_visuals[n_id]['visual_parameters']['support_height'])
-            theta = np.radians(float(self.nodeOBJ_visuals[n_id]['visual_parameters']['rotation_angle']))
-            h_ang = np.radians(float(self.nodeOBJ_visuals[n_id]['visual_parameters']['hatch_angle']))
-            hatch_density = int(self.nodeOBJ_visuals[n_id]['visual_parameters']['hatch_density'])
-            support_color = self.nodeOBJ_visuals[n_id]['visual_parameters']['support_color']
-            marker_shape = self.nodeOBJ_visuals[n_id]['visual_parameters']['marker_shape']
-            marker_size = float(self.nodeOBJ_visuals[n_id]['visual_parameters']['marker_size'])
-            marker_color = self.nodeOBJ_visuals[n_id]['visual_parameters']['marker_color']
-            marker_face_color = self.nodeOBJ_visuals[n_id]['visual_parameters']['marker_face_color']
-            transparency = float(self.nodeOBJ_visuals[n_id]['visual_parameters']['transparency'])
+            w = float(v_params['support_width'])
+            h = float(v_params['support_height'])
+            theta = np.radians(float(v_params['rotation_angle']))
+            h_ang = np.radians(float(v_params['hatch_angle']))
+            hatch_density = int(v_params['hatch_density'])
+            support_color = v_params['support_color']
+            marker_shape = v_params['marker_shape']
+            marker_size = float(v_params['marker_size'])
+            marker_color = v_params['marker_color']
+            marker_face_color = v_params['marker_face_color']
+            transparency = float(v_params['transparency'])
         
             # Rysowanie trójkąta
-            # Zaczynamy w (0,0), idziemy do lewego dolnego rogu, potem prawego dolnego i wracamy do (0,0)
             x_t_flat = np.array([0, -w/2, w/2, 0])
             z_t_flat = np.array([0, -h, -h, 0])
             # Rysowanie kreskowania wraz z translacjami:
             x_h_final = []
             z_h_final = []
-            x_htt = np.linspace(-0.75 * w, 0.75 * w, hatch_density) # punkty gdzie będzie startowało kresowanie
+            x_htt = np.linspace(-0.75 * w, 0.75 * w, hatch_density)
             for x_loc in x_htt:
                 x_1 = x_loc
                 z_1 = -h
                 x_2 = x_loc - 0.5 * h / np.tan(h_ang)
                 z_2 = -1.5 * h
-                # translacja punktów
                 x_1f = x_1 * np.cos(theta) - z_1 * np.sin(theta) + x
                 z_1f = x_1 * np.sin(theta) + z_1 * np.cos(theta) + z
                 x_2f = x_2 * np.cos(theta) - z_2 * np.sin(theta) + x
@@ -13686,19 +13641,14 @@ class MeshCanvas(FigureCanvas):
             x_l_final = x_l_rot + x
             z_l_final = z_l_rot + z
 
-            # Słownik drawn obj, zbiera wszystkie rysowania w jedno miejsce
             drawn_nodeOBJ_local = {}
-
-            # Rysowanie trójkąta i kreski oddzielającej:
             drawn_nodeOBJ_local["support"] = self.axes.plot(x_t_final, z_t_final, color = support_color, linestyle = '-', linewidth = self.canvas_settings_dict['thicc_line'], alpha = transparency)
             drawn_nodeOBJ_local["separation"] = self.axes.plot(x_l_final, z_l_final, color = support_color, linestyle = '-', linewidth = self.canvas_settings_dict['thicc_line'], alpha = transparency)
 
-            # Rysowanie kreskowania:
-            for i, (x_h, z_h) in enumerate(zip(x_h_final, z_h_final)): # zip tworzy krotkę x_h, z_h aby dało się odwoływać do dwóch list w tej samej pętli:
+            for i, (x_h, z_h) in enumerate(zip(x_h_final, z_h_final)):
                 name_i = f"hatch_line_{i + 1}" 
                 drawn_nodeOBJ_local[name_i] = self.axes.plot(x_h, z_h, color = support_color, linestyle = '-', linewidth = self.canvas_settings_dict['thinn_line'], alpha = transparency)
 
-            # Rysowanie kółka przegubu na głównym węźle (x, z)
             drawn_nodeOBJ_local["node_mark"] = self.axes.plot(
                         x, z, 
                         marker = marker_shape, 
@@ -13706,51 +13656,40 @@ class MeshCanvas(FigureCanvas):
                         markersize = marker_size, 
                         markerfacecolor = marker_face_color,
                         alpha = transparency,
-                        linestyle='None' # upewniamy się, że rysuje sam punkt, bez linii
+                        linestyle='None'
                     )
             if no_node_flag:
                 drawn_nodeOBJ_local['highlight'], drawn_nodeOBJ_local['highlight_text'] = self.draw_node_highlight(n_id, edge_color = 'red', marker_shape = 'o', marker_size = 40, highlight_text = "CORRUPTED COORDINATES", font_size = 10, font_color = 'red')
-            else:
-                pass
-            return drawn_nodeOBJ_local  # Zwracamy wynik z wewnątrz funkcji draw()
+            return drawn_nodeOBJ_local
 
-        # Zabezpieczenie przed wadliwymi wartościami słownika danych wizualnych    
         try:
-            # Próba rysowania i zwrócenie wygenerowanych obiektów
-            return draw()
+            v_params = self.get_node_visuals(n_id)['visual_parameters']
+            return draw(v_params)
         except (KeyError, ValueError, TypeError) as e:
-            # Informacja o błędzie
             QMessageBox.warning(self,
                                 "Node object canvas failure",
                                 f"Unexpected node visual parameter. \nTo prevent crashes visual node properties had been restored to default.\nError log:\n{e}")
-            
-            # Nadpisanie parametrów wizualnych na domyślne
-            new_params = self.support_type['pinned_support']['v_params']
-            self.nodeOBJ_visuals[n_id]['visual_parameters'] = new_params.copy()
-            
-            # Próba rysowania z poprawnymi parametrami i zwrócenie obiektów
-            return draw()
+            self.nodeOBJ_visuals.pop(n_id, None)
+            v_params = self.get_node_visuals(n_id)['visual_parameters']
+            return draw(v_params)
     
     # Funkcja rysowania podpory przesównej:
     def draw_roller_support(self, n_id, MessageBox = True, log = False):
-        # Ponieważ są dwie możliwości ustawienia podpory przesównej należy rozpoznać jaka jest to podpora 
-        # aby w przystart_offsetku złych prametrów przypisać poprawne wartości domyślne
-        s_type = self.nodeOBJ_visuals[n_id]['support_type']
         x, z, no_node_flag = self.get_node_coordinates(n_id, MessageBox, log)
-        def draw():
+        def draw(v_params):
             # Pobieranie parametrów
-            w = float(self.nodeOBJ_visuals[n_id]['visual_parameters']['support_width'])
-            h = float(self.nodeOBJ_visuals[n_id]['visual_parameters']['support_height'])
-            theta = np.radians(float(self.nodeOBJ_visuals[n_id]['visual_parameters']['rotation_angle']))
-            h_ang = np.radians(float(self.nodeOBJ_visuals[n_id]['visual_parameters']['hatch_angle']))
-            hatch_density = int(self.nodeOBJ_visuals[n_id]['visual_parameters']['hatch_density'])
-            gap = float(self.nodeOBJ_visuals[n_id]['visual_parameters']['gap'])
-            support_color = self.nodeOBJ_visuals[n_id]['visual_parameters']['support_color']
-            marker_shape = self.nodeOBJ_visuals[n_id]['visual_parameters']['marker_shape']
-            marker_size = float(self.nodeOBJ_visuals[n_id]['visual_parameters']['marker_size'])
-            marker_color = self.nodeOBJ_visuals[n_id]['visual_parameters']['marker_color']
-            marker_face_color = self.nodeOBJ_visuals[n_id]['visual_parameters']['marker_face_color']
-            transparency = float(self.nodeOBJ_visuals[n_id]['visual_parameters']['transparency'])
+            w = float(v_params['support_width'])
+            h = float(v_params['support_height'])
+            theta = np.radians(float(v_params['rotation_angle']))
+            h_ang = np.radians(float(v_params['hatch_angle']))
+            hatch_density = int(v_params['hatch_density'])
+            gap = float(v_params['gap'])
+            support_color = v_params['support_color']
+            marker_shape = v_params['marker_shape']
+            marker_size = float(v_params['marker_size'])
+            marker_color = v_params['marker_color']
+            marker_face_color = v_params['marker_face_color']
+            transparency = float(v_params['transparency'])
 
             # Punkty trójkąta:
             x_t_flat = np.array([0, -w/2, w/2, 0])
@@ -13758,7 +13697,7 @@ class MeshCanvas(FigureCanvas):
             # Rysowanie kreskowania wraz z translacjami:
             x_h_final = []
             z_h_final = []
-            x_htt = np.linspace(-0.75 * w, 0.75 * w, int(hatch_density)) # punkty gdzie będzie startowało kresowanie
+            x_htt = np.linspace(-0.75 * w, 0.75 * w, int(hatch_density))
             for x_loc in x_htt:
                 x_1 = x_loc
                 z_1 = -h - gap
@@ -13771,35 +13710,27 @@ class MeshCanvas(FigureCanvas):
                 x_h_final.append([x_1f, x_2f])
                 z_h_final.append([z_1f, z_2f])
 
-            # Prosta linia oddzielająca kreskowanie od trójkąta:
             x_l_flat = np.array([-0.75 * w, 0.75 * w])
             z_l_flat = np.array([-h - gap, -h - gap])
             
-            # obrót o theta
             x_t_rot = x_t_flat * np.cos(theta) - z_t_flat * np.sin(theta)
             z_t_rot = x_t_flat * np.sin(theta) + z_t_flat * np.cos(theta)
             x_l_rot = x_l_flat * np.cos(theta) - z_l_flat * np.sin(theta)
             z_l_rot = x_l_flat * np.sin(theta) + z_l_flat * np.cos(theta)
     
-            # Translacja (przesunięcie na współrzędne węzła):
             x_t_final = x_t_rot + x
             z_t_final = z_t_rot + z
             x_l_final = x_l_rot + x
             z_l_final = z_l_rot + z
 
-            # Słownik drawn obj, zbiera wszystkie rysowania w jedno miejsce
             drawn_nodeOBJ_local = {}
-
-            # Rysowanie trójkąta i kreski oddzielającej:
             drawn_nodeOBJ_local["support"] = self.axes.plot(x_t_final, z_t_final, color = support_color, linestyle = '-', linewidth = self.canvas_settings_dict['thicc_line'], alpha = transparency)
             drawn_nodeOBJ_local["separation"] = self.axes.plot(x_l_final, z_l_final, color = support_color, linestyle = '-', linewidth = self.canvas_settings_dict['thicc_line'], alpha = transparency)
 
-            # Rysowanie kreskowania:
-            for i, (x_h, z_h) in enumerate(zip(x_h_final, z_h_final)): # zip tworzy krotkę x_h, z_h aby dało się odwoływać do dwóch list w tej samej pętli:
+            for i, (x_h, z_h) in enumerate(zip(x_h_final, z_h_final)):
                 name_i = f"hatch_line_{i + 1}" 
                 drawn_nodeOBJ_local[name_i] = self.axes.plot(x_h, z_h, color = support_color, linestyle = '-', linewidth = self.canvas_settings_dict['thinn_line'], alpha = transparency)
 
-            # Rysowanie kółka przegubu na głównym węźle (x, z)
             drawn_nodeOBJ_local["node_mark"] = self.axes.plot(
                         x, z, 
                         marker = marker_shape, 
@@ -13807,52 +13738,42 @@ class MeshCanvas(FigureCanvas):
                         markersize = marker_size, 
                         markerfacecolor = marker_face_color,
                         alpha = transparency,
-                        linestyle='None' # upewniamy się, że rysuje sam punkt, bez linii
+                        linestyle='None'
                     )
             if no_node_flag:
                 drawn_nodeOBJ_local['highlight'], drawn_nodeOBJ_local['highlight_text'] = self.draw_node_highlight(n_id, edge_color = 'red', marker_shape = 'o', marker_size = 40, highlight_text = "CORRUPTED COORDINATES", font_size = 10, font_color = 'red')
-            else:
-                pass
-            return drawn_nodeOBJ_local  # Zwracamy wynik z wewnątrz funkcji draw()
+            return drawn_nodeOBJ_local
         
-        # Zabezpieczenie przed wadliwymi wartościami słownika danych wizualnych    
         try:
-            # Próba rysowania i zwrócenie wygenerowanych obiektów
-            return draw()
+            v_params = self.get_node_visuals(n_id)['visual_parameters']
+            return draw(v_params)
         except (KeyError, ValueError, TypeError) as e:
-            # Informacja o błędzie
             QMessageBox.warning(self,
                                 "Node object canvas failure",
                                 f"Unexpected node visual parameter. \nTo prevent crashes visual node properties had been restored to default.\nError log:\n{e}")
-            
-            # Nadpisanie parametrów wizualnych na domyślne
-            new_params = self.support_type[s_type]['v_params']
-            self.nodeOBJ_visuals[n_id]['visual_parameters'] = new_params.copy()
-            
-            # Próba rysowania z poprawnymi parametrami i zwrócenie obiektów
-            return draw()
+            self.nodeOBJ_visuals.pop(n_id, None)
+            v_params = self.get_node_visuals(n_id)['visual_parameters']
+            return draw(v_params)
             
     # Funkcja rysowania "zamurowania":
     def draw_FIXED_support(self, n_id, MessageBox = True, log = False):
         x, z, no_node_flag = self.get_node_coordinates(n_id, MessageBox, log)
-        def draw():
-            # Pobieranie parametrów
-            w = float(self.nodeOBJ_visuals[n_id]['visual_parameters']['support_width'])
-            h = float(self.nodeOBJ_visuals[n_id]['visual_parameters']['support_height'])
-            theta = np.radians(float(self.nodeOBJ_visuals[n_id]['visual_parameters']['rotation_angle']))
-            h_ang = np.radians(float(self.nodeOBJ_visuals[n_id]['visual_parameters']['hatch_angle']))
-            hatch_density = int(self.nodeOBJ_visuals[n_id]['visual_parameters']['hatch_density'])
-            support_color = self.nodeOBJ_visuals[n_id]['visual_parameters']['support_color']
-            marker_shape = self.nodeOBJ_visuals[n_id]['visual_parameters']['marker_shape']
-            marker_size = float(self.nodeOBJ_visuals[n_id]['visual_parameters']['marker_size'])
-            marker_color = self.nodeOBJ_visuals[n_id]['visual_parameters']['marker_color']
-            marker_face_color = self.nodeOBJ_visuals[n_id]['visual_parameters']['marker_face_color']
-            transparency = float(self.nodeOBJ_visuals[n_id]['visual_parameters']['transparency'])
+        def draw(v_params):
+            w = float(v_params['support_width'])
+            h = float(v_params['support_height'])
+            theta = np.radians(float(v_params['rotation_angle']))
+            h_ang = np.radians(float(v_params['hatch_angle']))
+            hatch_density = int(v_params['hatch_density'])
+            support_color = v_params['support_color']
+            marker_shape = v_params['marker_shape']
+            marker_size = float(v_params['marker_size'])
+            marker_color = v_params['marker_color']
+            marker_face_color = v_params['marker_face_color']
+            transparency = float(v_params['transparency'])
 
-            # Rysowanie kreskowania wraz z translacjami:
             x_h_final = []
             z_h_final = []
-            x_htt = np.linspace(-0.75 * w, 0.75 * w, int(hatch_density)) # punkty gdzie będzie startowało kresowanie
+            x_htt = np.linspace(-0.75 * w, 0.75 * w, int(hatch_density))
             for x_loc in x_htt:
                 x_1 = x_loc
                 z_1 = 0
@@ -13865,29 +13786,21 @@ class MeshCanvas(FigureCanvas):
                 x_h_final.append([x_1f, x_2f])
                 z_h_final.append([z_1f, z_2f])
             
-            # Prosta linia
             x_l_flat = np.array([-0.75 * w, 0.75 * w])
             z_l_flat = np.array([0, 0])
             
-            # obrót o theta
             x_l_rot = x_l_flat * np.cos(theta) - z_l_flat * np.sin(theta)
             z_l_rot = x_l_flat * np.sin(theta) + z_l_flat * np.cos(theta)
     
-            # Translacja (przesunięcie na współrzędne węzła):
             x_l_final = x_l_rot + x
             z_l_final = z_l_rot + z
 
-            # Słownik drawn obj, zbiera wszystkie rysowania w jedno miejsce
             drawn_nodeOBJ_local = {}
-            
-            # Rysowanie kreski oddzielającej:
             drawn_nodeOBJ_local["separation"] = self.axes.plot(x_l_final, z_l_final, color = support_color, linestyle = '-', linewidth = self.canvas_settings_dict['thicc_line'], alpha = transparency)
-            # Rysowanie kreskowania:
-            for i, (x_h, z_h) in enumerate(zip(x_h_final, z_h_final)): # zip tworzy krotkę x_h, z_h aby dało się odwoływać do dwóch list w tej samej pętli:
+            for i, (x_h, z_h) in enumerate(zip(x_h_final, z_h_final)):
                 name_i = f"hatch_line_{i + 1}"
                 drawn_nodeOBJ_local[name_i] = self.axes.plot(x_h, z_h, color = support_color, linestyle = '-', linewidth = self.canvas_settings_dict['thinn_line'], alpha = transparency)
 
-            # Rysowanie punktu na głównym węźle (x, z)
             drawn_nodeOBJ_local["node_mark"] = self.axes.plot(
                         x, z, 
                         marker = marker_shape, 
@@ -13895,61 +13808,46 @@ class MeshCanvas(FigureCanvas):
                         markersize = marker_size, 
                         markerfacecolor = marker_face_color,
                         alpha = transparency,
-                        linestyle='None' # upewniamy się, że rysuje sam punkt, bez linii
+                        linestyle='None'
                     )
             if no_node_flag:
                 drawn_nodeOBJ_local['highlight'], drawn_nodeOBJ_local['highlight_text'] = self.draw_node_highlight(n_id, edge_color = 'red', marker_shape = 'o', marker_size = 40, highlight_text = "CORRUPTED COORDINATES", font_size = 10, font_color = 'red')
-            else:
-                pass
-            return drawn_nodeOBJ_local  # Zwracamy wynik z wewnątrz funkcji draw()
+            return drawn_nodeOBJ_local
 
-        # Zabezpieczenie przed wadliwymi wartościami słownika danych wizualnych    
         try:
-            # Próba rysowania i zwrócenie wygenerowanych obiektów
-            return draw()
+            v_params = self.get_node_visuals(n_id)['visual_parameters']
+            return draw(v_params)
         except (KeyError, ValueError, TypeError) as e:
-            # Informacja o błędzie
             QMessageBox.warning(self,
                                 "Node object canvas failure",
                                 f"Unexpected node visual parameter. \nTo prevent crashes visual node properties had been restored to default.\nError log:\n{e}")
-            
-            # Nadpisanie parametrów wizualnych na domyślne
-            new_params = self.support_type['FIXED_support']['v_params']
-            self.nodeOBJ_visuals[n_id]['visual_parameters'] = new_params.copy()
-            
-            # Próba rysowania z poprawnymi parametrami i zwrócenie obiektów
-            return draw()
+            self.nodeOBJ_visuals.pop(n_id, None)
+            v_params = self.get_node_visuals(n_id)['visual_parameters']
+            return draw(v_params)
    
     # Funkcja rysowania rolki odbierającej moment ale przesównej:
     def draw_rollerFIX_support(self, n_id, MessageBox = True, log = False):
-        # Ponieważ są dwie możliwości ustawienia podpory przesównej należy rozpoznać jaka jest to podpora 
-        # aby w przystart_offsetku złych prametrów przypisać poprawne wartości domyślne
         x, z, no_node_flag = self.get_node_coordinates(n_id, MessageBox, log)
-        s_type = self.nodeOBJ_visuals[n_id]['support_type']
-        def draw():
-            # Pobieranie parametrów
-            w = float(self.nodeOBJ_visuals[n_id]['visual_parameters']['support_width'])
-            h = float(self.nodeOBJ_visuals[n_id]['visual_parameters']['support_height'])
-            theta = np.radians(float(self.nodeOBJ_visuals[n_id]['visual_parameters']['rotation_angle']))
-            h_ang = np.radians(float(self.nodeOBJ_visuals[n_id]['visual_parameters']['hatch_angle']))
-            hatch_density = int(self.nodeOBJ_visuals[n_id]['visual_parameters']['hatch_density'])
-            gap = float(self.nodeOBJ_visuals[n_id]['visual_parameters']['gap'])
-            support_color = self.nodeOBJ_visuals[n_id]['visual_parameters']['support_color']
-            marker_shape = self.nodeOBJ_visuals[n_id]['visual_parameters']['marker_shape']
-            marker_size = float(self.nodeOBJ_visuals[n_id]['visual_parameters']['marker_size'])
-            marker_color = self.nodeOBJ_visuals[n_id]['visual_parameters']['marker_color']
-            marker_face_color = self.nodeOBJ_visuals[n_id]['visual_parameters']['marker_face_color']
-            transparency = float(self.nodeOBJ_visuals[n_id]['visual_parameters']['transparency'])
+        def draw(v_params):
+            w = float(v_params['support_width'])
+            h = float(v_params['support_height'])
+            theta = np.radians(float(v_params['rotation_angle']))
+            h_ang = np.radians(float(v_params['hatch_angle']))
+            hatch_density = int(v_params['hatch_density'])
+            gap = float(v_params['gap'])
+            support_color = v_params['support_color']
+            marker_shape = v_params['marker_shape']
+            marker_size = float(v_params['marker_size'])
+            marker_color = v_params['marker_color']
+            marker_face_color = v_params['marker_face_color']
+            transparency = float(v_params['transparency'])
 
-            # Punkty prostokąta
-            # Zaczynamy w (0,0), idziemy do lewego dolnego rogu, potem prawego dolnego i wracamy do (0,0)
             x_t_flat = np.array([0, -w/1.5, -w/1.5, w/1.5, w/1.5, 0])
             z_t_flat = np.array([0, 0, -h, -h, 0, 0])
 
-            # Rysowanie kreskowania wraz z translacjami:
             x_h_final = []
             z_h_final = []
-            x_htt = np.linspace(-0.85 * w, 0.85 * w, int(hatch_density)) # punkty gdzie będzie startowało kresowanie
+            x_htt = np.linspace(-0.85 * w, 0.85 * w, int(hatch_density))
             for x_loc in x_htt:
                 x_1 = x_loc
                 z_1 = -h - gap
@@ -13962,35 +13860,27 @@ class MeshCanvas(FigureCanvas):
                 x_h_final.append([x_1f, x_2f])
                 z_h_final.append([z_1f, z_2f])
             
-            # Prosta linia oddzielająca kreskowanie od trójkąta:
             x_l_flat = np.array([-0.85 * w, 0.85 * w])
             z_l_flat = np.array([-h - gap, -h - gap])
             
-            # obrót o theta
             x_t_rot = x_t_flat * np.cos(theta) - z_t_flat * np.sin(theta)
             z_t_rot = x_t_flat * np.sin(theta) + z_t_flat * np.cos(theta)
             x_l_rot = x_l_flat * np.cos(theta) - z_l_flat * np.sin(theta)
             z_l_rot = x_l_flat * np.sin(theta) + z_l_flat * np.cos(theta)
     
-            # Translacja (przesunięcie na współrzędne węzła):
             x_t_final = x_t_rot + x
             z_t_final = z_t_rot + z
             x_l_final = x_l_rot + x
             z_l_final = z_l_rot + z
     
-            # Słownik drawn obj, zbiera wszystkie rysowania w jedno miejsce
             drawn_nodeOBJ_local = {}
-
-            # Rysowanie trójkąta i kreski oddzielającej:
             drawn_nodeOBJ_local["support"] = self.axes.plot(x_t_final, z_t_final, color = support_color, linestyle = '-', linewidth = self.canvas_settings_dict['thicc_line'], alpha = transparency)
             drawn_nodeOBJ_local["separation"] = self.axes.plot(x_l_final, z_l_final, color = support_color, linestyle = '-', linewidth = self.canvas_settings_dict['thicc_line'], alpha = transparency)
 
-            # Rysowanie kreskowania:
-            for i, (x_h, z_h) in enumerate(zip(x_h_final, z_h_final)): # zip tworzy krotkę x_h, z_h aby dało się odwoływać do dwóch list w tej samej pętli:
+            for i, (x_h, z_h) in enumerate(zip(x_h_final, z_h_final)):
                 name_i = f"hatch_line_{i + 1}" 
                 drawn_nodeOBJ_local[name_i] = self.axes.plot(x_h, z_h, color = support_color, linestyle = '-', linewidth = self.canvas_settings_dict['thinn_line'], alpha = transparency)
 
-            # Rysowanie punktu na głównym węźle (x, z)
             drawn_nodeOBJ_local["node_mark"] = self.axes.plot(
                         x, z, 
                         marker = marker_shape, 
@@ -13998,60 +13888,43 @@ class MeshCanvas(FigureCanvas):
                         markersize = marker_size, 
                         markerfacecolor = marker_face_color,
                         alpha = transparency,
-                        linestyle='None' # upewniamy się, że rysuje sam punkt, bez linii
+                        linestyle='None'
                     )
             if no_node_flag:
                 drawn_nodeOBJ_local['highlight'], drawn_nodeOBJ_local['highlight_text'] = self.draw_node_highlight(n_id, edge_color = 'red', marker_shape = 'o', marker_size = 40, highlight_text = "CORRUPTED COORDINATES", font_size = 10, font_color = 'red')
-            else:
-                pass
-            return drawn_nodeOBJ_local  # Zwracamy wynik z wewnątrz funkcji draw()
+            return drawn_nodeOBJ_local
         
-        # Zabezpieczenie przed wadliwymi wartościami słownika danych wizualnych    
         try:
-            # Próba rysowania i zwrócenie wygenerowanych obiektów
-            return draw()
+            v_params = self.get_node_visuals(n_id)['visual_parameters']
+            return draw(v_params)
         except (KeyError, ValueError, TypeError) as e:
-            # Informacja o błędzie
             QMessageBox.warning(self,
                                 "Node object canvas failure",
                                 f"Unexpected node visual parameter. \nTo prevent crashes visual node properties had been restored to default.\nError log:\n{e}")
-            
-            # Nadpisanie parametrów wizualnych na domyślne
-            new_params = self.support_type[s_type]['v_params']
-            self.nodeOBJ_visuals[n_id]['visual_parameters'] = new_params.copy()
-            
-            # Próba rysowania z poprawnymi parametrami i zwrócenie obiektów
-            return draw()
+            self.nodeOBJ_visuals.pop(n_id, None)
+            v_params = self.get_node_visuals(n_id)['visual_parameters']
+            return draw(v_params)
      
     # Funkcja rysowania podpory nieznanej:
     def draw_unknown_support(self, n_id, MessageBox = True, log = False):
-        # h wysokość trójkąta
-        # w szerokość podstawy
-        # Konwersja kąta ze stopni na radiany (dla wygody użytkownika GUI)
         x, z, no_node_flag = self.get_node_coordinates(n_id, MessageBox, log)
-        def draw():
-            # Pobieranie parametrów
-            w = float(self.nodeOBJ_visuals[n_id]['visual_parameters']['support_width'])
-            h = float(self.nodeOBJ_visuals[n_id]['visual_parameters']['support_height'])
-            support_color = self.nodeOBJ_visuals[n_id]['visual_parameters']['support_color']
-            marker_shape = self.nodeOBJ_visuals[n_id]['visual_parameters']['marker_shape']
-            marker_size = float(self.nodeOBJ_visuals[n_id]['visual_parameters']['marker_size'])
-            marker_color = self.nodeOBJ_visuals[n_id]['visual_parameters']['marker_color']
-            marker_face_color = self.nodeOBJ_visuals[n_id]['visual_parameters']['marker_face_color']
-            transparency = float(self.nodeOBJ_visuals[n_id]['visual_parameters']['transparency'])
-            # Punkty trójkąta 
-            # Zaczynamy w (0,0), idziemy do lewego dolnego rogu, potem prawego dolnego i wracamy do (0,0)
+        def draw(v_params):
+            w = float(v_params['support_width'])
+            h = float(v_params['support_height'])
+            support_color = v_params['support_color']
+            marker_shape = v_params['marker_shape']
+            marker_size = float(v_params['marker_size'])
+            marker_color = v_params['marker_color']
+            marker_face_color = v_params['marker_face_color']
+            transparency = float(v_params['transparency'])
+
             x_t_flat = np.array([0, -w/2, w/2, 0])
             z_t_flat = np.array([0, -h, -h, 0])
-            # Nieznana podpora nie musi być obracana
-            # Translacja (przesunięcie na współrzędne węzła):
             x_t_final = x_t_flat + x
             z_t_final = z_t_flat + z
-            # Słownik drawn obj, zbiera wszystkie rysowania w jedno miejsce
+
             drawn_nodeOBJ_local = {}
-            # Rysowanie trójkąta:
             drawn_nodeOBJ_local["support"] = self.axes.plot(x_t_final, z_t_final, color = support_color, linestyle = '-', linewidth = self.canvas_settings_dict['thicc_line'], alpha = transparency)
-            # Rysowanie punktu na głównym węźle (x, z)
             drawn_nodeOBJ_local["node_mark"] = self.axes.plot(
                         x, z, 
                         marker = marker_shape, 
@@ -14059,45 +13932,34 @@ class MeshCanvas(FigureCanvas):
                         markersize = marker_size, 
                         markerfacecolor = marker_face_color,
                         alpha = transparency,
-                        linestyle='None' # upewniamy się, że rysuje sam punkt, bez linii
+                        linestyle='None'
                     )
             if no_node_flag:
                 drawn_nodeOBJ_local['highlight'], drawn_nodeOBJ_local['highlight_text'] = self.draw_node_highlight(n_id, edge_color = 'red', marker_shape = 'o', marker_size = 40, highlight_text = "CORRUPTED COORDINATES", font_size = 10, font_color = 'red')
-            else:
-                pass
-            return drawn_nodeOBJ_local  # Zwracamy wynik z wewnątrz funkcji draw()
-        # Zabezpieczenie przed wadliwymi wartościami słownika danych wizualnych    
+            return drawn_nodeOBJ_local
+
         try:
-            # Próba rysowania i zwrócenie wygenerowanych obiektów
-            return draw()
+            v_params = self.get_node_visuals(n_id)['visual_parameters']
+            return draw(v_params)
         except (KeyError, ValueError, TypeError) as e:
-            # Informacja o błędzie
             QMessageBox.warning(self,
                                 "Node object canvas failure",
                                 f"Unexpected node visual parameter. \nTo prevent crashes visual node properties had been restored to default.\nError log:\n{e}")
-            
-            # Nadpisanie parametrów wizualnych na domyślne
-            new_params = self.support_type['unknown_support']['v_params']
-            self.nodeOBJ_visuals[n_id]['visual_parameters'] = new_params.copy()
-            
-            # Próba rysowania z poprawnymi parametrami i zwrócenie obiektów
-            return draw()
+            self.nodeOBJ_visuals.pop(n_id, None)
+            v_params = self.get_node_visuals(n_id)['visual_parameters']
+            return draw(v_params)
              
     # Funkcja rysowania węzła z zablokowaną rotacją
     def draw_node_fix_rot(self, n_id, MessageBox = True, log = False):
         x, z, no_node_flag = self.get_node_coordinates(n_id, MessageBox, log)
-        def draw():
-            # Pobieranie parametrów
-            marker_shape = self.nodeOBJ_visuals[n_id]['visual_parameters']['marker_shape']
-            marker_size = float(self.nodeOBJ_visuals[n_id]['visual_parameters']['marker_size'])
-            marker_color = self.nodeOBJ_visuals[n_id]['visual_parameters']['marker_color']
-            marker_face_color = self.nodeOBJ_visuals[n_id]['visual_parameters']['marker_face_color']
-            transparency = float(self.nodeOBJ_visuals[n_id]['visual_parameters']['transparency'])
+        def draw(v_params):
+            marker_shape = v_params['marker_shape']
+            marker_size = float(v_params['marker_size'])
+            marker_color = v_params['marker_color']
+            marker_face_color = v_params['marker_face_color']
+            transparency = float(v_params['transparency'])
 
-            # Słownik obiektów
             drawn_nodeOBJ_local = {}
-        
-            # Rysowanie punktu na głównym węźle (x, z)
             drawn_nodeOBJ_local["node_mark"] = self.axes.plot(
                         x, z, 
                         marker = marker_shape, 
@@ -14105,45 +13967,34 @@ class MeshCanvas(FigureCanvas):
                         markersize = marker_size, 
                         markerfacecolor = marker_face_color,
                         alpha = transparency,
-                        linestyle='None' # upewniamy się, że rysuje sam punkt, bez linii
+                        linestyle='None'
                     )
             if no_node_flag:
                 drawn_nodeOBJ_local['highlight'], drawn_nodeOBJ_local['highlight_text'] = self.draw_node_highlight(n_id, edge_color = 'red', marker_shape = 'o', marker_size = 40, highlight_text = "CORRUPTED COORDINATES", font_size = 10, font_color = 'red')
-            else:
-                pass
-            return drawn_nodeOBJ_local  # Zwracamy wynik z wewnątrz funkcji draw()
-        # Zabezpieczenie przed wadliwymi wartościami słownika danych wizualnych    
+            return drawn_nodeOBJ_local
+
         try:
-            # Próba rysowania i zwrócenie wygenerowanych obiektów
-            return draw()
+            v_params = self.get_node_visuals(n_id)['visual_parameters']
+            return draw(v_params)
         except (KeyError, ValueError, TypeError) as e:
-            # Informacja o błędzie
             QMessageBox.warning(self,
                                 "Node object canvas failure",
                                 f"Unexpected node visual parameter. \nTo prevent crashes visual node properties had been restored to default.\nError log:\n{e}")
-            
-            # Nadpisanie parametrów wizualnych na domyślne
-            new_params = self.support_type['Free']['v_params']
-            self.nodeOBJ_visuals[n_id]['visual_parameters'] = new_params.copy()
-            
-            # Próba rysowania z poprawnymi parametrami i zwrócenie obiektów
-            return draw()
+            self.nodeOBJ_visuals.pop(n_id, None)
+            v_params = self.get_node_visuals(n_id)['visual_parameters']
+            return draw(v_params)
     
     # Funkcja rysowania węzła wolnego:
     def draw_node_mark(self, n_id, MessageBox = True, log = False):
         x, z, no_node_flag = self.get_node_coordinates(n_id, MessageBox, log)
-        def draw():
-            # Pobieranie parametrów
-            marker_shape = self.nodeOBJ_visuals[n_id]['visual_parameters']['marker_shape']
-            marker_size = float(self.nodeOBJ_visuals[n_id]['visual_parameters']['marker_size'])
-            marker_color = self.nodeOBJ_visuals[n_id]['visual_parameters']['marker_color']
-            marker_face_color = self.nodeOBJ_visuals[n_id]['visual_parameters']['marker_face_color']
-            transparency = float(self.nodeOBJ_visuals[n_id]['visual_parameters']['transparency'])
+        def draw(v_params):
+            marker_shape = v_params['marker_shape']
+            marker_size = float(v_params['marker_size'])
+            marker_color = v_params['marker_color']
+            marker_face_color = v_params['marker_face_color']
+            transparency = float(v_params['transparency'])
 
-            # Słownik obiektów
             drawn_nodeOBJ_local = {}
-        
-            # Rysowanie punktu na głównym węźle (x, z)
             drawn_nodeOBJ_local["node_mark"] = self.axes.plot(
                         x, z, 
                         marker = marker_shape, 
@@ -14151,61 +14002,51 @@ class MeshCanvas(FigureCanvas):
                         markersize = marker_size, 
                         markerfacecolor = marker_face_color,
                         alpha = transparency,
-                        linestyle='None' # upewniamy się, że rysuje sam punkt, bez linii
+                        linestyle='None'
                     )
             if no_node_flag:
                 drawn_nodeOBJ_local['highlight'], drawn_nodeOBJ_local['highlight_text'] = self.draw_node_highlight(n_id, edge_color = 'red', marker_shape = 'o', marker_size = 40, highlight_text = "CORRUPTED COORDINATES", font_size = 10, font_color = 'red')
-            else:
-                pass
-            return drawn_nodeOBJ_local  # Zwracamy wynik z wewnątrz funkcji draw()
-        # Zabezpieczenie przed wadliwymi wartościami słownika danych wizualnych    
+            return drawn_nodeOBJ_local
+
         try:
-            # Próba rysowania i zwrócenie wygenerowanych obiektów
-            return draw()
+            v_params = self.get_node_visuals(n_id)['visual_parameters']
+            return draw(v_params)
         except (KeyError, ValueError, TypeError) as e:
-            # Informacja o błędzie
             QMessageBox.warning(self,
                                 "Node object canvas failure",
                                 f"Unexpected node visual parameter. \nTo prevent crashes visual node properties had been restored to default.\nError log:\n{e}")
-            
-            # Nadpisanie parametrów wizualnych na domyślne
-            new_params = self.support_type['Free']['v_params']
-            self.nodeOBJ_visuals[n_id]['visual_parameters'] = new_params.copy()
-            
-            # Próba rysowania z poprawnymi parametrami i zwrócenie obiektów
-            return draw()
+            self.nodeOBJ_visuals.pop(n_id, None)
+            v_params = self.get_node_visuals(n_id)['visual_parameters']
+            return draw(v_params)
         
     # Funkcja dodająca label do węzła:
     def draw_node_label(self, n_id):
-        # Funkcja wewnętrzna (domknięcie) – ma poprawny dostęp do n_x i n_z
-        def draw_label():
-            x_offset = float(self.nodeOBJ_visuals[n_id]['label']['x_offset'])
-            z_offset = float(self.nodeOBJ_visuals[n_id]['label']['z_offset'])
-            font_size = float(self.nodeOBJ_visuals[n_id]['label']['font_size'])
-            color = self.nodeOBJ_visuals[n_id]['label']['color']
-            transparency = float(self.nodeOBJ_visuals[n_id]['label']['transparency'])
+        def draw_label(label_params):
+            x_offset = float(label_params['x_offset'])
+            z_offset = float(label_params['z_offset'])
+            font_size = float(label_params['font_size'])
+            color = label_params['color']
+            transparency = float(label_params['transparency'])
             self.drawn_nodeOBJ[n_id]['label_obj'] = self.axes.text(n_x + x_offset, n_z + z_offset, f"n_{n_id}", fontsize=font_size, alpha = transparency, color = color)
 
         # Pobieranie współrzędnych węzła
         n_x, n_z, no_node_flag = self.get_node_coordinates(n_id, MessageBox = False)
 
-        # Sprawdzamy, czy słownik ma już zapisane parametry labelu
-        if "label" in self.nodeOBJ_visuals[n_id]:
+        if n_id in self.nodeOBJ_visuals and "label" in self.nodeOBJ_visuals[n_id]:
             try:
-                draw_label()
+                draw_label(self.nodeOBJ_visuals[n_id]['label'])
                 return
             except Exception as error:
                 QMessageBox.warning(self,
                                 "Node label Error",
                                 f"Couldnt load label for node id: {n_id}, unexpected parameters value\nError log:\n{error}")
-                # Nadpisujemy uszkodzone parametry poprawnymi domyślnymi
-                self.nodeOBJ_visuals[n_id]['label'] = self.default_node_label_params.copy()
-                draw_label()
+                vis_copy = copy.deepcopy(self.nodeOBJ_visuals[n_id])
+                vis_copy['label'] = self.default_node_label_params.copy()
+                self.set_node_visuals(n_id, vis_copy)
+                draw_label(self.default_node_label_params)
                 return
         else:
-            # Jeśli nie ma, przypisujemy domyślne i rysujemy
-            self.nodeOBJ_visuals[n_id]['label'] = self.default_node_label_params.copy()
-            draw_label()
+            draw_label(self.default_node_label_params)
             return
 
     # Uniwersalna funkcja rysująca i aktualizująca węzeł
@@ -14218,7 +14059,7 @@ class MeshCanvas(FigureCanvas):
                 self.remove_visualOBJ(item)
                     
         # Szukanie typu podpory
-        s_type = self.nodeOBJ_visuals[n_id]['support_type']
+        s_type = self.map_node_constraints(n_id, MessageBox = False, log = False)
         
         # Bezpieczne pobranie funkcji z fallbackiem na unknown_support w razie awarii klucza
         s_prop = self.support_type.get(s_type, self.support_type['unknown_support'])
@@ -14314,8 +14155,6 @@ class MeshCanvas(FigureCanvas):
         # Ustawienie tolerancji:
         tolerance = 1e-5
         if e_type in vertical_elements:
-            # funkcja math.isclose, sprawdza czy wyrażenie jest bliskie danej wartości (bo floaty nie są dokładne) zwraca true/false
-            # dla pionowego kąta (czyli dla sprężyny/pręta) cosinus musi być zerowy:
             if not math.isclose(math.cos(theta), 0.0, abs_tol = tolerance):
                 self.drawn_elementOBJ[e_id]["angle_error_highlight"], self.drawn_elementOBJ[e_id]["angle_error_text"] = self.draw_element_highlight(e_id, edge_color = 'red', marker_shape = 'o', marker_size = 6, highlight_text = "Unsuported angle", font_size = 10, font_color = 'red')
                 if log:
@@ -14330,8 +14169,6 @@ class MeshCanvas(FigureCanvas):
                     return text, flag
                 return 
         elif e_type in horizontal_elements:
-            # funkcja math.isclose, sprawdza czy wyrażenie jest bliskie danej wartości (bo floaty nie są dokładne) zwraca true/false
-            # dla pionowego kąta (czyli dla belek) sinus musi być zerowy:
             if not math.isclose(math.sin(theta), 0.0, abs_tol = tolerance):
                 self.drawn_elementOBJ[e_id]["angle_error_highlight"], self.drawn_elementOBJ[e_id]["angle_error_text"] = self.draw_element_highlight(e_id, edge_color = 'red', marker_shape = 'o', marker_size = 6, highlight_text = "Unsuported angle", font_size = 10, font_color = 'red')
                 if log:
@@ -14414,7 +14251,6 @@ class MeshCanvas(FigureCanvas):
                 loads_dialog.exec()
                 return master_flag
         # wywołanie w edytorze siatki
-        # Wwołanie dialogu:
         dialog = ListReportLog(self, self, title = "Mesh validation", label_text = "validation log:", display_list = master_log, minimum_width = 500, minimum_height = 600)
         dialog.exec()
         return
@@ -14675,7 +14511,6 @@ class MeshCanvas(FigureCanvas):
                     log.append(f"ERROR element type {e_dict["type"]} is not supported by {self.MainWindow.mesh_element_layout_type} mesh layout")
                 # walidacja id węzłów:
                 try:
-                    # sprawdzenie czy nie ma połączeń z tymi samymi węzłami
                     local_connections = {e_dict["node_1_id"], e_dict["node_2_id"]}
                     if full_validation:
                         log.append(f"checking node connections: {local_connections}")
@@ -14752,8 +14587,6 @@ class MeshCanvas(FigureCanvas):
             log.append("=== FAILED VALIDATION! ===")
         
         return flag, log
-
-        # Walidacja węzłów:
     
     # Walidacja węzłów
     def validate_nodes(self, full_validation = False, float_converter = False):
