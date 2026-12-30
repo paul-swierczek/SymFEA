@@ -284,7 +284,7 @@ class MainWindow(QMainWindow):
         self.btn_edit_node = QPushButton("Edit Node")
         self.btn_new_element = QPushButton("New Element")
         self.btn_edit_element = QPushButton("Edit Element")
-        self.discretizate_btn = QPushButton("Discretizate Element")
+        self.Discretize_btn = QPushButton("Discretize Element")
         self.btn_material_manager = QPushButton("Material Manager")
         self.btn_section_manager = QPushButton("Cross Section Manager")
         self.btn_symbols_manager = QPushButton("Symbols Manager")
@@ -316,7 +316,7 @@ class MainWindow(QMainWindow):
         DialogTools.widget_font_resize(element_label, 12, True)
         physical_tools_layout.addWidget(self.btn_new_element)
         physical_tools_layout.addWidget(self.btn_edit_element)
-        physical_tools_layout.addWidget(self.discretizate_btn)
+        physical_tools_layout.addWidget(self.Discretize_btn)
         physical_tools_layout.addStretch()
         visual_tools_layout = QVBoxLayout()
         display_label = QLabel("Display Settings")
@@ -340,8 +340,8 @@ class MainWindow(QMainWindow):
         file_validation_lt.addWidget(self.btn_save_mesh)
 
             
-        def _open_discretizate_dialog():
-            dialog = DiscretizateElementDialog(self, self.canvas)
+        def _open_Discretize_dialog():
+            dialog = DiscretizeElementDialog(self, self.canvas)
             dialog.exec()
 
         # Właściwe pozycjonowanie:
@@ -364,7 +364,7 @@ class MainWindow(QMainWindow):
         self.btn_edit_node.clicked.connect(self.edit_node_dialog)
         self.btn_new_element.clicked.connect(self.new_element_dialog)
         self.btn_edit_element.clicked.connect(self.edit_element_dialog)
-        self.discretizate_btn.clicked.connect(_open_discretizate_dialog)
+        self.Discretize_btn.clicked.connect(_open_Discretize_dialog)
         self.btn_Canva.clicked.connect(self.canvas_option_edit)
         self.btn_Vedit.clicked.connect(self.visual_OBJ_edit)
         self.btn_section_manager.clicked.connect(self.section_manager_dialog)
@@ -6297,7 +6297,7 @@ class LoadMeshEditorCore:
     def MASTER_validate(self, full_validation = False, float_converter = False, return_flag = False):
         master_flag = True
         master_log = ["=================================================",
-                      "================= VALIDATING LOAD MESH ===============",
+                      "================ VALIDATING LOAD MESH ================",
                       "================================================="]
         # walidacja słownika symboli:
         if self.MainWindow.data_type == "symbolic":
@@ -6331,12 +6331,12 @@ class LoadMeshEditorCore:
         # sprawdzenie czy siatka nie jest pusta:
         if not (self.node_loads or self.element_loads or self.region_loads):
             master_flag = False
-            master_log.append("-- Load Mesh is empty --")
+            master_log.append("-- Load mesh is empty --")
 
         if master_flag is True:
-            master_log.extend(["", "======= MESH VALIDATION - Passed ======="])
+            master_log.extend(["", "======= LOAD MESH VALIDATION - PASSED ======="])
         else:
-            master_log.extend(["", "======= MESH VALIDATION - FAILED! ======="])
+            master_log.extend(["", "======= LOAD MESH VALIDATION - FAILED! ======="])
 
         # Konwersja:
         if float_converter and master_flag:
@@ -6344,12 +6344,12 @@ class LoadMeshEditorCore:
                     "element_loads": float_element_loads,
                     "region_loads": float_region_loads}
         elif float_converter and not master_flag:
-            QMessageBox.critical(self.MainWindow, "Load Mesh failed validation",
-                                 "Corrupted load mesh cannot be converted to numerical format")
+            QMessageBox.critical(self.MainWindow, "Load Mesh Validation Failed",
+                                 "Corrupted load mesh cannot be converted to numerical format.")
 
         # Wwołanie dialogu:
         def _raport_log():
-            dialog = ListReportLog(self.MainWindow, title = "Load Mesh validation", label_text = "validation log:", display_list = master_log, minimum_width = 500, minimum_height = 600)
+            dialog = ListReportLog(self.MainWindow, title = "Load Mesh Validation", label_text = "Validation log:", display_list = master_log, minimum_width = 500, minimum_height = 600)
             dialog.exec()
 
         if not return_flag:
@@ -6366,12 +6366,12 @@ class LoadMeshEditorCore:
         flag = True
         log = ["========= SYMBOL SUBSTITUTES VALIDATION ========="]
         if self.load_symbol_substitutes == {}:
-            log.append("symbol substitute dict is empty, no problems occured")
+            log.append("Symbol substitutes dictionary is empty. No problems occurred.")
             return flag, log
         try:
             for sym_type, sym_dict in self.load_symbol_substitutes.items():
                 if full_validation:
-                    log.append(f"- checking - {sym_type} substitutes:")
+                    log.append(f"- Checking {sym_type} substitutes:")
                 try:
                     for sym, sym_val in sym_dict.items():
                         try:
@@ -6380,15 +6380,15 @@ class LoadMeshEditorCore:
                                 log.append(f"{sym}: {sym_val}")
                         except Exception:
                             flag = False
-                            log.append(f"ERROR - {sym}: {sym_val} - unconvertable to float")
+                            log.append(f"ERROR - {sym}: {sym_val} — cannot be converted to float.")
                 except Exception:
                     flag = False
-                    log.append(f"Unable to process {sym_type} symbols container: \n found dict: {sym_dict}")
+                    log.append(f"ERROR - Unable to process '{sym_type}' symbols container:\nFound dict: {sym_dict}")
         except Exception as e:
             flag = False
-            log.append(f"Unable to process symbol substitute dict: \n{type(e).__name__}:{e}")
+            log.append(f"ERROR - Unable to process symbol substitutes dictionary:\n{type(e).__name__}: {e}")
         if flag is True:
-            log.append("=== No problems occured ===")
+            log.append("=== No problems occurred ===")
         else:
             log.append("=== FAILED VALIDATION! ===")
 
@@ -6403,12 +6403,12 @@ class LoadMeshEditorCore:
                      "RY": "moment_of_force"}
         log = ["========= NODE LOADS VALIDATION ========="]
         if self.node_loads == {}:
-            log.append("node loads dict is empty, no problems occured")
+            log.append("Node loads dictionary is empty. No problems occurred.")
             return flag, log, float_node_loads
         try:
             for load_id, load_dict in self.node_loads.items():
                 if full_validation:
-                    log.append(f"- checking - Node Load: {load_id}:")
+                    log.append(f"- Checking Node Load '{load_id}':")
                 if float_converter:
                     float_node_loads[load_id] = {}
                 try:
@@ -6416,19 +6416,19 @@ class LoadMeshEditorCore:
                         abs_val, val_flag = self.validate_val(param_val, subs_dict[param], True)
                         if not val_flag:
                             flag = False
-                            log.append(f"ERROR - {param}: {param_val} - unconvertable to float")
+                            log.append(f"ERROR - {param}: {param_val} — cannot be converted to float.")
                         elif full_validation:
-                            log.append(f"{param} : absolute val = {abs_val}")
+                            log.append(f"{param}: absolute value = {abs_val}")
                         if float_converter:   
                             float_node_loads[load_id][param] = abs_val
                 except Exception:
                     flag = False
-                    log.append(f"Unable to process {load_dict} Node Load container: \n found dict: {load_dict}")
+                    log.append(f"ERROR - Unable to process Node Load '{load_id}' container:\nFound dict: {load_dict}")
         except Exception as e:
             flag = False
-            log.append(f"Unable to process Node Loads dict: \n{type(e).__name__}:{e}")
+            log.append(f"ERROR - Unable to process node loads dictionary:\n{type(e).__name__}: {e}")
         if flag is True:
-            log.append("=== No problems occured ===")
+            log.append("=== No problems occurred ===")
         else:
             log.append("=== FAILED VALIDATION! ===")
 
@@ -6448,12 +6448,12 @@ class LoadMeshEditorCore:
                     "base_intensity": "distributed_load"}
         log = ["========= ELEMENT LOADS VALIDATION ========="]
         if self.element_loads == {}:
-            log.append("element loads dict is empty, no problems occured")
+            log.append("Element loads dictionary is empty. No problems occurred.")
             return flag, log, float_element_loads
         try:
             for load_id, load_dict in self.element_loads.items():
                 if full_validation:
-                    log.append(f"- checking - Element Load: {load_id}:")
+                    log.append(f"- Checking Element Load '{load_id}':")
                 if float_converter:
                     float_element_loads[load_id] = {}
                 try:
@@ -6463,7 +6463,7 @@ class LoadMeshEditorCore:
                             origin = load_dict["origin"]
                             if origin is False:
                                 if full_validation:
-                                    log.append(f" - \"origin\" key is set to False, element load is not bounded to region load")
+                                    log.append(" - 'origin' key is set to False; element load is not bound to a region load.")
                             elif origin.split("_")[0] == "ref":
                                 ref_region = origin.removeprefix("ref_")
                             else:
@@ -6471,22 +6471,22 @@ class LoadMeshEditorCore:
                             if origin is not False:
                                 if ref_region in self.region_loads:
                                     if full_validation:
-                                        log.append(f" - Element load region origin: {origin}, region load present in mesh")
+                                        log.append(f" - Element load region origin: {origin} (region load present in mesh).")
                                 else:
                                     flag = False
-                                    log.append(f"ERROR - {load_id}, unknown region origin: {origin}")
+                                    log.append(f"ERROR - Load ID '{load_id}': unknown region origin '{origin}'.")
                             if float_converter:
                                 float_element_loads[load_id]["origin"] = origin
                         except Exception as e:
                             flag = False
-                            log.append(f"ERROR - {load_id}, could not check region origin:\n{type(e).__name__}:{e}")
+                            log.append(f"ERROR - Load ID '{load_id}': could not verify region origin:\n{type(e).__name__}: {e}")
                     else:
                         flag = False
-                        log.append(f"ERROR - missing \"origin\" key for element load {load_id}\ntry applying changes in \"edit element dialog\" ")
+                        log.append(f"ERROR - Missing 'origin' key for Element Load '{load_id}'.\nTry applying changes in the Edit Element dialog.")
                     # srawdzenie loads data: ===============================================================
                     if "load_data" in load_dict:
                         if full_validation:
-                            log.append("---- checking \"load_data\"")
+                            log.append("---- Checking 'load_data':")
                         if float_converter:
                             float_element_loads[load_id]["load_data"] = {}
                         try:
@@ -6497,18 +6497,18 @@ class LoadMeshEditorCore:
                                             log.append(f" - Load distribution type: {param_val}") 
                                     else:
                                         flag = False
-                                        log.append(f"ERROR - Load id {load_id}, unknown distribution type: {param_val}")
+                                        log.append(f"ERROR - Load ID '{load_id}': unknown distribution type '{param_val}'.")
                                     if float_converter:
                                         float_element_loads[load_id]["load_data"]["type"] = param_val
                                 elif param == "n_points":
                                     if isinstance(param_val, int):
                                         if full_validation:
-                                            log.append(f" - Load distribution type: {param_val}")
+                                            log.append(f" - Number of points: {param_val}")
                                         if float_converter:
                                             float_element_loads[load_id]["load_data"]["n_points"] = param_val
                                     else:
                                         flag = False
-                                        log.append(f"ERROR - {load_id}, number of points {param_val} must be and integer number")
+                                        log.append(f"ERROR - Load ID '{load_id}': number of points '{param_val}' must be an integer.")
                                 elif param == "points":
                                     if float_converter:
                                         float_element_loads[load_id]["load_data"]["points"] = []
@@ -6519,10 +6519,10 @@ class LoadMeshEditorCore:
                                         local_dict["val"], val_flag2 = self.validate_val(p_dict["val"], subs_dict["val"], flag = True, force_sympy = True)
                                         if False in {val_flag1, val_flag2}:
                                             flag = False
-                                            log.append(f"ERROR - Load id {load_id} couldnt convert distibution point {i} to float\n {local_dict}")
+                                            log.append(f"ERROR - Load ID '{load_id}': could not convert distribution point {i} to float.\n{local_dict}")
                                         else:
                                             if full_validation:
-                                                log.append(f" - distribution point {i}: {local_dict}")
+                                                log.append(f" - Distribution point {i}: {local_dict}")
                                             if float_converter:
                                                 float_element_loads[load_id]["load_data"]["points"].append(local_dict)
                                         i += 1      
@@ -6530,22 +6530,22 @@ class LoadMeshEditorCore:
                                     abs_val, val_flag = self.validate_val(param_val, subs_dict[param], flag = True)
                                     if val_flag:
                                         if full_validation:
-                                            log.append(f"- checked {param}, float value: {abs_val}")
+                                            log.append(f" - Checked {param}: float value = {abs_val}")
                                         if float_converter:
                                             float_element_loads[load_id]["load_data"][param] = abs_val
                                     else:
                                         flag = False
-                                        log.append(f"ERROR - Load id: {load_id}, could not convert to float: {param}: {param_val}")
+                                        log.append(f"ERROR - Load ID '{load_id}': could not convert '{param}' ({param_val}) to float.")
                         except Exception as e:
                             flag = False
-                            log.append(f"ERROR - {load_id}, cannot process \"load_data\" container:\n{type(e).__name__}:{e}")
+                            log.append(f"ERROR - Load ID '{load_id}': cannot process 'load_data' container:\n{type(e).__name__}: {e}")
                     else:
                         flag = False
-                        log.append(f"ERROR - {load_id}, missing \"load_data\" container")
+                        log.append(f"ERROR - Load ID '{load_id}': missing 'load_data' container.")
                     # srawdzenie intensity_settings: ===============================================================
                     if "intensity_settings" in load_dict:
                         if full_validation:
-                            log.append("---- checking \"intensity_settings\"")
+                            log.append("---- Checking 'intensity_settings':")
                         if float_converter:
                             float_element_loads[load_id]["intensity_settings"] = {}
                         try:
@@ -6557,15 +6557,15 @@ class LoadMeshEditorCore:
                                     abs_val, val_flag = self.validate_val(in_val, subs_dict[in_param], flag = True)
                                     if val_flag:
                                         if full_validation:
-                                            log.append(f"- checked {in_param}, float value: {abs_val}")
+                                            log.append(f" - Checked {in_param}: float value = {abs_val}")
                                         if float_converter:
                                             float_element_loads[load_id]["intensity_settings"][in_param] = abs_val
                                     else:
                                         flag = False
-                                        log.append(f"ERROR - Load id: {load_id}, could not convert to float: {in_param}: {in_val}")
+                                        log.append(f"ERROR - Load ID '{load_id}': could not convert '{in_param}' ({in_val}) to float.")
                         except Exception as e:
                             flag = False
-                            log.append(f"An ERROR occured while checking \"intensity_settings\":\n{type(e).__name__}:{e}")
+                            log.append(f"ERROR - An error occurred while checking 'intensity_settings':\n{type(e).__name__}: {e}")
                     if "drawing_points" in load_dict and float_converter:
                         try:
                             float_element_loads[load_id]["drawing_points"] = {"x": load_dict["drawing_points"]["x"],
@@ -6574,17 +6574,17 @@ class LoadMeshEditorCore:
                             pass
                 except Exception as e:
                     flag = False
-                    log.append(f"Unable to process {load_dict} Element Load container: \n found dict: {load_dict}\n{type(e).__name__}:{e}")
+                    log.append(f"ERROR - Unable to process Element Load '{load_id}' container:\nFound dict: {load_dict}\n{type(e).__name__}: {e}")
         except Exception as e:
             flag = False
-            log.append(f"Unable to process Element Loads dict: \n {type(e).__name__}:{e}")
+            log.append(f"ERROR - Unable to process element loads dictionary:\n{type(e).__name__}: {e}")
         if flag is True:
-            log.append("=== No problems occured ===")
+            log.append("=== No problems occurred ===")
         else:
             log.append("=== FAILED VALIDATION! ===")
 
-        return flag, log, float_element_loads
-        
+        return flag, log, float_element_loads       
+    
     # walidacja regionów:
     def validate_region_loads(self, full_validation = False, float_converter = False) -> tuple[bool, list, bool] | tuple[bool, list, dict]:
         flag = True
@@ -6597,12 +6597,12 @@ class LoadMeshEditorCore:
                     "projection_factor": "dimensionless"}
         log = ["========= REGION LOADS VALIDATION ========="]
         if self.region_loads == {}:
-            log.append("Region loads dict is empty, no problems occured")
+            log.append("Region loads dictionary is empty. No problems occurred.")
             return flag, log, float_region_loads
         try:
             for load_id, load_dict in self.region_loads.items():
                 if full_validation:
-                    log.append(f"- checking - Region Load: {load_id}:")
+                    log.append(f"- Checking Region Load '{load_id}':")
                 if float_converter:
                     float_region_loads[load_id] = {}
                 # sprawdzanie list obciążeń:
@@ -6610,31 +6610,31 @@ class LoadMeshEditorCore:
                     el_list = load_dict["range"]
                     if not el_list:
                         flag = False
-                        log.append(f"ERROR - Invalid target element list: {el_list}")
+                        log.append(f"ERROR - Load ID '{load_id}': invalid target element list: {el_list}")
                     else:
                         try:
                             load_list = [f"{e_id}_{load_id}" for e_id in el_list]
                             for el_load_id in load_list:
                                 if el_load_id in self.element_loads:
                                     if full_validation:
-                                        log.append(f" - checked, element load {el_load_id} is present in element load dict")
+                                        log.append(f" - Checked: element load '{el_load_id}' is present in element loads dictionary.")
                                 else:
                                     flag = False
-                                    log.append(f"ERROR - Load id {load_id}: element load {el_load_id} is NOT present in element load dict")
+                                    log.append(f"ERROR - Load ID '{load_id}': element load '{el_load_id}' is NOT present in element loads dictionary.")
                         except Exception as e:
                             flag = False
-                            log.append(f"ERROR - Load id {load_id}, could not check target element list\n{type(e).__name__}:{e}")
+                            log.append(f"ERROR - Load ID '{load_id}': could not verify target element list:\n{type(e).__name__}: {e}")
                     if float_converter:
                         float_region_loads[load_id]["range"] = el_list
                 else:
                     flag = False
-                    log.append(f"ERROR - Load id {load_id}, Region load does not contain target elements list")
+                    log.append(f"ERROR - Load ID '{load_id}': region load does not contain a target elements list.")
                 # sprawdzanie inherit_load ===============================================
                 if load_dict["method"] == "inherit_load":
                     if float_converter:
                         float_region_loads[load_id]["method"] = "inherit_load"
                     if full_validation:
-                        log.append(f"- checking - inherit_load method:")
+                        log.append("- Checking 'inherit_load' method:")
                     # sprawdzenie reference_load:
                     if "reference_load" in load_dict:
                         ref_load = load_dict["reference_load"]
@@ -6642,27 +6642,27 @@ class LoadMeshEditorCore:
                             origin = self.element_loads[ref_load]["origin"]
                             if origin.removeprefix("ref_") == load_id:
                                 if full_validation:
-                                    log.append(f" - checked \"origin\" in element load {ref_load} - {origin}")
+                                    log.append(f" - Checked 'origin' in element load '{ref_load}': {origin}")
                                 if float_converter:
                                     float_region_loads[load_id]["reference_load"] = ref_load
                             else:
                                 flag = False
-                                log.append(f"ERROR - Load id {load_id}, reference load \"origin\" property does not mathe region\n region id:{load_id}, element: {origin}")
+                                log.append(f"ERROR - Load ID '{load_id}': reference load 'origin' property does not match region.\nRegion ID: '{load_id}', element origin: '{origin}'.")
                         else:
                             flag = False
-                            log.append(f"ERROR - Load id {load_id}, reference load {ref_load} is not present in element loads dict")
+                            log.append(f"ERROR - Load ID '{load_id}': reference load '{ref_load}' is not present in element loads dictionary.")
                     else:
                         flag = False
-                        log.append(f"ERROR - Load id: {load_id}, reference load is not assigned")
+                        log.append(f"ERROR - Load ID '{load_id}': reference load is not assigned.")
                 # sprawdzanie closed_contour =============================================== 
                 elif load_dict["method"] == "closed_contour":
                     if full_validation:
-                        log.append(f"- checking - closed_contour method:")
+                        log.append("- Checking 'closed_contour' method:")
                     if float_converter:
                         float_region_loads[load_id]["method"] = "closed_contour"
                     if "load_data" in load_dict:
                         if full_validation:
-                            log.append(f"--- checking load_data:")
+                            log.append("--- Checking 'load_data':")
                         if float_converter:
                             float_region_loads[load_id]["load_data"] = {}
                         try:
@@ -6671,43 +6671,43 @@ class LoadMeshEditorCore:
                                 if load_param == "direction":
                                     if load_val in {"at_angle", "factor_xz"}:
                                         if full_validation:
-                                            log.append(f" - checking: direction preset: {load_val} is supported")
+                                            log.append(f" - Direction preset '{load_val}' is supported.")
                                         if float_converter:
                                             float_region_loads[load_id]["load_data"][load_param] = load_val
                                     else:
                                         flag = False
-                                        log.append(f"ERROR - Load id {load_id}: direction: {load_val} is NOT supported")
+                                        log.append(f"ERROR - Load ID '{load_id}': direction '{load_val}' is NOT supported.")
                                     continue
                                         
                                 if load_param == "projection_func":
                                     if load_val in {"cosinusoidal", "linear", "hyperbolic"}:
                                         if full_validation:
-                                            log.append(f" - checking: projection_func: {load_val} is supported")
+                                            log.append(f" - Projection function '{load_val}' is supported.")
                                         if float_converter:
                                             float_region_loads[load_id]["load_data"][load_param] = load_val
                                     else:
                                         flag = False
-                                        log.append(f"ERROR - Load id {load_id}: projection_func: {load_val} is NOT supported")
+                                        log.append(f"ERROR - Load ID '{load_id}': projection function '{load_val}' is NOT supported.")
                                     continue
                                 abs_val, val_flag = self.validate_val(load_val, subs_dict[load_param], flag = True)
                                 if val_flag:
                                     if full_validation:
-                                        log.append(f" - checking - {load_param}, absolute value: {abs_val}")
+                                        log.append(f" - Checked {load_param}: absolute value = {abs_val}")
                                     if float_converter:
                                         float_region_loads[load_id]["load_data"][load_param] = abs_val
                                 else:
                                     flag = False
-                                    log.append(f"ERROR - Load id {load_id}: could not convert {load_param} to float ({load_val})")
+                                    log.append(f"ERROR - Load ID '{load_id}': could not convert '{load_param}' ({load_val}) to float.")
                         except Exception as e:
                             flag = False
-                            log.append(f"ERROR - Load id {load_id}, unable to verify load_data\n{type(e).__name__}:{e}")    
+                            log.append(f"ERROR - Load ID '{load_id}': unable to verify 'load_data':\n{type(e).__name__}: {e}")    
                     else:
                         flag = False
-                        log.append(f"ERROR - Load id {load_id}: Region load does not contain \"load_data\"")
+                        log.append(f"ERROR - Load ID '{load_id}': region load does not contain 'load_data'.")
 
                     if "points" in load_dict:
                         if full_validation:
-                            log.append(f"--- checking polygon points coordinates:")
+                            log.append("--- Checking polygon point coordinates:")
                         if float_converter:
                             float_region_loads[load_id]["points"] = {}
                         try:
@@ -6717,29 +6717,29 @@ class LoadMeshEditorCore:
                                 local_list[1], val_flag2 = self.validate_val(pt_list[1], "length", flag = True)
                                 if False in {val_flag1, val_flag2}:
                                     flag = False
-                                    log.append(f"ERROR - Load id {load_id}: unable to convert point {n_pt} [{pt_list[0]}, {pt_list[1]}] to float")
+                                    log.append(f"ERROR - Load ID '{load_id}': unable to convert point {n_pt} [{pt_list[0]}, {pt_list[1]}] to float.")
                                 else:
                                     if full_validation:
-                                        log.append(f"- checking point {n_pt}: [{pt_list[0]}, {pt_list[1]}], absolute val: [{local_list[0]}, {local_list[1]}]")
+                                        log.append(f" - Point {n_pt}: [{pt_list[0]}, {pt_list[1]}], absolute value: [{local_list[0]}, {local_list[1]}]")
                                     if float_converter:
                                         float_region_loads[load_id]["points"][n_pt] = local_list
                         except Exception as e:
                             flag = False
-                            log.append(f"ERROR - Load id {load_id}, unable to verify polygon points\n{type(e).__name__}:{e}")                    
+                            log.append(f"ERROR - Load ID '{load_id}': unable to verify polygon points:\n{type(e).__name__}: {e}")                    
                     else:
                         flag = False
-                        log.append(f"ERROR - Load id {load_id}: Region load does not contain polygon \"points\"")
+                        log.append(f"ERROR - Load ID '{load_id}': region load does not contain polygon 'points'.")
                     if "points_float" in load_dict and float_converter:
                         float_region_loads[load_id]["points_float"] = load_dict["points_float"]
                 elif "method" not in load_dict or load_dict["method"] not in {"inherit_load", "closed_contour"}:
                     flag = False
-                    log.append(f"ERROR - Load id {load_id}: Unknown region load \"method\"")
+                    log.append(f"ERROR - Load ID '{load_id}': unknown region load 'method'.")
 
         except Exception as e:
             flag = False
-            log.append(f"Unable to process Region Loads dict: \n{type(e).__name__}:{e}")
+            log.append(f"ERROR - Unable to process region loads dictionary:\n{type(e).__name__}: {e}")
         if flag is True:
-            log.append("=== No problems occured ===")
+            log.append("=== No problems occurred ===")
         else:
             log.append("=== FAILED VALIDATION! ===")
 
@@ -9144,19 +9144,19 @@ class EditElementDialog(QDialog):
 # ========================================
 # Dialog dyskretyzacji elementu
 # ======================================== EDYTOR SIATKI
-class DiscretizateElementDialog(QDialog):
+class DiscretizeElementDialog(QDialog):
     def __init__(self, parent = None, canvas = None):
         super().__init__(parent)
         self.canvas = canvas
         self.MainWindow = parent
 
-        self.setWindowTitle("Discretizate Element")
+        self.setWindowTitle("Discretize Element")
         self.setModal(True)
 
         main_lt = QVBoxLayout(self)
         bottom_lt = QHBoxLayout()
         self.middle_lt = QVBoxLayout()
-        label = QLabel("Discretizate Element")
+        label = QLabel("Discretize Element")
         DialogTools.widget_font_resize(label, 14, False)
 
         el_id_lt = QHBoxLayout()
@@ -11543,11 +11543,11 @@ class SectionManager(QDialog):
                                                                     sym_dict = lambda: self.canvas.symbol_substitutes["zuravsky_static_y"], 
                                                                     current_sub = lambda: self.canvas.cross_sections[self.selected_section_ID]["property_subs"]["zuravsky_static_y"])
                 self.shear_width_symbol_box = make_combobox_lt(self.symbol_v_lt, 
-                                                                     label = "Shear Width (t_c): ", 
+                                                                     label = "Shear Width (t_c) symbol: ", 
                                                                      sym_dict = lambda: self.canvas.symbol_substitutes["length"], 
                                                                      current_sub = lambda: self.canvas.cross_sections[self.selected_section_ID]["property_subs"]["shear_width"])
                 self.shear_correction_factor_symbol_box = make_combobox_lt(self.symbol_v_lt, 
-                                                                     label = "Shear Correction (β): ", 
+                                                                     label = "Shear Correction (β) symbol: ", 
                                                                      sym_dict = lambda: self.canvas.symbol_substitutes["shear_correction_factor"], 
                                                                      current_sub = lambda: self.canvas.cross_sections[self.selected_section_ID]["property_subs"]["shear_correction_factor"])
                 # stworzenie combobox dokładności:
@@ -12344,7 +12344,7 @@ class MeshCanvas(FigureCanvas):
         super().__init__(self.fig)
         self.setParent(parent)
 
-    # Funkcja czyszcząca wykres
+# Funkcja czyszcząca wykres
     def clear_mesh(self):
         self.axes.clear()
         self.draw() # Odświeżenie widoku
@@ -12582,7 +12582,7 @@ class MeshCanvas(FigureCanvas):
                                             f"Missing {property_name} in Element id: {e_id}",
                                             "Missing properties can be added in Edit Element dialog")
                     if log:
-                        self.mesh_directory_values_ERROR_log.append(f"Missing {property_name} in Element id: {e_id}")
+                        self.mesh_directory_values_ERROR_log.append(f"WARNING: Missing '{property_name}' in Element ID: {e_id}.")
                         print(f"added_log {property_name}")
             
             def check_property_presence(property_id, e_id, property_name, property_dict_1, property_dict_2 = {}):
@@ -12594,12 +12594,12 @@ class MeshCanvas(FigureCanvas):
                                             f"Invalid {property_name} in Element id: {e_id}",
                                             f"Couldnt find '{property_id}' in {property_name} library")
                     if log:
-                        self.mesh_directory_values_ERROR_log.append(f"Couldnt find '{property_id}' in {property_name} library for Element ID: {e_id}")
+                        self.mesh_directory_values_ERROR_log.append(f"WARNING: Could not find '{property_id}' in the {property_name} library for Element ID: {e_id}.")
 
             warning_msg(self.elements[e_id]["material"], e_id, "material")
             check_property_presence(self.elements[e_id]["material"], e_id, "material", self.system_materials, self.user_defined_materials)
             if self.elements[e_id]["type"] in ("Spring", "Spring_2D"):
-                warning_msg(self.elements[e_id]["stiffness"], e_id, "stiffess")
+                warning_msg(self.elements[e_id]["stiffness"], e_id, "stiffness")
             else:
                 warning_msg(self.elements[e_id]["section_id"], e_id, "cross_section")
                 check_property_presence(self.elements[e_id]["section_id"], e_id, "cross_section", self.cross_sections)
@@ -12619,7 +12619,10 @@ class MeshCanvas(FigureCanvas):
                     "Element validation Error",
                     f"Could not find element type for element id: {e_id}, \n Elementy type has to be assigned before conducting calculations")
         if log:
-            self.mesh_directory_values_ERROR_log.append(f"Could not find element type for element id: {e_id}, \n Element type has to be assigned before conducting calculations")
+            self.mesh_directory_values_ERROR_log.append(
+                f"WARNING: Could not determine element type for Element ID: {e_id}.\n"
+                "An element type must be assigned before running calculations."
+            )
         return mapped_type
     
     # Funkcja tworząca słownik parametrów wizualnych elementów (zapisuje tylko niestandardowe)
@@ -12728,7 +12731,9 @@ class MeshCanvas(FigureCanvas):
                             "Node validation Error",
                             f"Could not find support for node id: {n_id}, \nNode constraint need to be updated")
                 if log is True and hasattr(self, "mesh_directory_values_ERROR_log"):
-                    self.mesh_directory_values_ERROR_log.append(f"Could not find support for node id: {n_id}, Node constraint need to be updated")
+                    self.mesh_directory_values_ERROR_log.append(
+                        f"WARNING: Could not find matching support type for Node ID: {n_id}. Node constraints must be updated."
+                    )
                 return mapped_support
             
     # Funkcja generowania/pobierania słownika wizualnych parametrów węzła (zapisuje tylko niestandardowe):
@@ -12770,11 +12775,13 @@ class MeshCanvas(FigureCanvas):
                                     "All symbols will be interpreted as if their value was equal to 1.0, "
                                     "changing that value is possible via Substitute dialog")
             if log:
-                self.mesh_directory_values_ERROR_log.append("Missing symbol substitute data\n"
-                                                            f"Mesh file is missing {e} key that is reserved for symbol substitutions.\n"
-                                                            'example: "symbol_substitutes": {"area" : {"A" : 0.01}, "inertia_y" : {"I" : 8.33e-6}, "length" : {"l": 1.0}}\n'
-                                                            "All symbols will be interpreted as if their value was equal to 1.0, "
-                                                            "changing that value is possible via Substitute dialog")
+                self.mesh_directory_values_ERROR_log.append(
+                    "WARNING: Missing symbol substitution data.\n"
+                    f"The mesh file is missing the {e} key reserved for symbol substitutions.\n"
+                    'Example: "symbol_substitutes": {"area": {"A": 0.01}, "inertia_y": {"I": 8.33e-6}, "length": {"l": 1.0}}\n'
+                    "All symbols will default to a value of 1.0. "
+                    "You can modify these values in the Substitute dialog."
+                )
             return
         try:
             for sym_role, sym_dict in symbol_dict.items():
@@ -12785,7 +12792,7 @@ class MeshCanvas(FigureCanvas):
         except (ValueError, TypeError, AttributeError) as e:
             message_text = "---------------------------------------" 
             if isinstance(e, ValueError):
-                message_text = f"Invalid symbol value for {invalid_sym_name} ({invalid_sym_role} type symbol)"
+                message_text = f"Invalid value for symbol '{invalid_sym_name}' ({invalid_sym_role} symbol type)."
             if MessageBox:
                 QMessageBox.critical(self,
                     "Substitute dict error",
@@ -12794,11 +12801,13 @@ class MeshCanvas(FigureCanvas):
                     f"{message_text}\n"
                     "Symbolic data has been erased.")
             if log:
-                self.mesh_directory_values_ERROR_log.append("Substitute dict error\n"
-                                    f"Invalid symbol_substitutes layout: {e}\n"
-                                    "Expected layout: \"symbol_substitutes\":{\n\"length\": {\"L\": float, ...},\n \"area\":{\"A_1\": float, ...}, \n...}\n"
-                                    f"{message_text}\n"
-                                    "Symbolic data has been erased.")
+                self.mesh_directory_values_ERROR_log.append(
+                    "ERROR: Invalid symbol substitution dictionary.\n"
+                    f"Unexpected 'symbol_substitutes' layout: {e}\n"
+                    'Expected layout: "symbol_substitutes": {\n"length": {"L": float, ...},\n"area": {"A_1": float, ...},\n...}\n'
+                    f"{message_text}\n"
+                    "Symbolic data has been cleared."
+                )
             self.symbol_substitutes = {}
         print(f"Imported {self.data_type} mesh")
         return
@@ -12812,11 +12821,11 @@ class MeshCanvas(FigureCanvas):
                     self.cross_sections[section_id] = section_dict.copy()
             except Exception as e:
                 if log:
-                    self.mesh_directory_values_ERROR_log.append(f"WARNING: A problem occured while importing cross section data:\n {e}")
+                    self.mesh_directory_values_ERROR_log.append(f"WARNING: A problem occurred while importing cross-section data:\n{e}")
                 return
         else:
             if log:
-                self.mesh_directory_values_ERROR_log.append("Note - couldnt locate user-defined cross sections")
+                self.mesh_directory_values_ERROR_log.append("Note: No user-defined cross-sections found.")
         return
     
     # Funkcja wczytująca słownik materiałów urzytkownika:
@@ -12828,17 +12837,19 @@ class MeshCanvas(FigureCanvas):
                 for material_id, material_dict in user_materials_dict.items():
                     if material_id in self.system_materials:
                         if log:
-                            self.mesh_directory_values_ERROR_log.append(f"WARNING: user defined material id: {material_id} is already present in system materials library\n"
-                                                                        "material was not imported - change name in mesh file")
+                            self.mesh_directory_values_ERROR_log.append(
+                                f"WARNING: User-defined material ID '{material_id}' already exists in the system materials library.\n"
+                                "Material was not imported — please rename it in the mesh file."
+                            )
                     else:
                         self.user_defined_materials[material_id] = material_dict.copy()
             except Exception as e:
                 if log:
-                    self.mesh_directory_values_ERROR_log.append(f"WARNING: A problem occured while importing material data:\n {e}")
+                    self.mesh_directory_values_ERROR_log.append(f"WARNING: A problem occurred while importing material data:\n{e}")
                 pass
         else:
             if log:
-                self.mesh_directory_values_ERROR_log.append("Note - couldnt locate user-defined material library")
+                self.mesh_directory_values_ERROR_log.append("Note: No user-defined material library found.")
         return
 
 #========== Komnonowanie siatki:
@@ -12848,34 +12859,34 @@ class MeshCanvas(FigureCanvas):
         # Prosta funkcja powiększająca Listę logów:
         def Extend_list(local_log, global_log):
             if not local_log:
-                global_log.append("No problems occured")
+                global_log.append("No problems occurred.")
             else:
                 global_log.extend(self.mesh_directory_values_ERROR_log)
         # Inicjacja schowka logów:
         Report_log = []
         # Rozpakowywanie przekrojów poprzecznych:
         self.mesh_directory_values_ERROR_log = []
-        Report_log.append("======== Imported cross sections check ========")
+        Report_log.append("======== Imported Cross-Sections Check ========")
         self.unpack_cross_sections()
         Extend_list(self.mesh_directory_values_ERROR_log, Report_log)
 
         # Rozpakowywanie materiałów:
         self.mesh_directory_values_ERROR_log = []
-        Report_log.append("======== Imported materials sections check ========")
+        Report_log.append("======== Imported Materials Check ========")
         self.unpack_user_materials(log = True)
         Extend_list(self.mesh_directory_values_ERROR_log, Report_log)
 
 
         # Rozpakowanie elementów:
         self.mesh_directory_values_ERROR_log = []
-        Report_log.append("======== Element properties check ========")
+        Report_log.append("======== Element Properties Check ========")
         self.unpack_elements(MessageBox = False, log = True)
         self.unpack_elementOBJ_visuals(MessageBox = False, log = True)
         Extend_list(self.mesh_directory_values_ERROR_log, Report_log)
 
         # Rozpakowywanie węzłów:
         self.mesh_directory_values_ERROR_log = []
-        Report_log.append("======== Node constraint check ========")
+        Report_log.append("======== Node Constraints Check ========")
         self.unpack_nodes()
         self.unpack_nodeOBJ_visuals(MessageBox = False, log = True)
         Extend_list(self.mesh_directory_values_ERROR_log, Report_log)
@@ -12884,13 +12895,13 @@ class MeshCanvas(FigureCanvas):
         # Jeśli jest to siatka symboliczna należy utworzyć słownik symboli:
         if data_type == "symbolic":
             self.mesh_directory_values_ERROR_log = []
-            Report_log.append("======== Symbol substitutes check ========")
+            Report_log.append("======== Symbol Substitutes Check ========")
             self.unpack_symbol_substitutes(MessageBox = False, log = True)
             Extend_list(self.mesh_directory_values_ERROR_log, Report_log)
 
         # Inicjowanie dialogu raportu
         if Raport_dialog:
-            dialog = ListReportLog(self, self, title = "Loaded object properties log", display_list = Report_log, minimum_width = 650)
+            dialog = ListReportLog(self, self, title = "Loaded Object Properties Log", display_list = Report_log, minimum_width = 650)
             dialog.exec()
         return
 
@@ -12906,7 +12917,7 @@ class MeshCanvas(FigureCanvas):
         if self.mesh_drawing_ERROR_log:
             Report_log.extend(self.mesh_drawing_ERROR_log)
         else:
-            Report_log.append("No errors occured")
+            Report_log.append("No errors occurred.")
 
         # Rysowanie elementów
         self.mesh_drawing_ERROR_log = []
@@ -12916,18 +12927,18 @@ class MeshCanvas(FigureCanvas):
         if self.mesh_drawing_ERROR_log:
             Report_log.extend(self.mesh_drawing_ERROR_log)
         else:
-            Report_log.append("No errors occured")
+            Report_log.append("No errors occurred.")
 
         # Sprawdzanie ustawienia elementów dla PErpandicular_Beam_Construction:
         if self.MainWindow.mesh_element_layout_type == "Parallel_Beam_Approach":
             self.mesh_drawing_ERROR_log = []
             for e_id in self.elements:
                 self.check_element_positioning(e_id, MessageBox = False, log = True)
-            Report_log.append("========= Checking Parallel_Beam_Approach positioning =========")
+            Report_log.append("========= Checking Parallel_Beam_Approach Positioning =========")
             if self.mesh_drawing_ERROR_log:
                 Report_log.extend(self.mesh_drawing_ERROR_log)
             else:
-                Report_log.append("No errors occured")
+                Report_log.append("No errors occurred.")
 
         # Czyszczenie error loga
         self.mesh_drawing_ERROR_log = []
@@ -12939,9 +12950,9 @@ class MeshCanvas(FigureCanvas):
 
         # Inicjowanie dialogu raportu
         if Raport_dialog:
-            dialog = ListReportLog(self, self, title = "Mesh drawing log", display_list = Report_log, minimum_width = 650)
+            dialog = ListReportLog(self, self, title = "Mesh Drawing Log", display_list = Report_log, minimum_width = 650)
             dialog.exec()
-        
+
 # =================================================
 # Funkcje rysujące poszczególne obiekty : ELEMENTY
 # =================================================
@@ -14147,7 +14158,7 @@ class MeshCanvas(FigureCanvas):
         if no_node_flag:
             if return_flag:
                 flag = False
-                return f"ERROR - element {e_id}: Unable to validate element location; connected nodes contain corrupted coordinates.", flag
+                return f"ERROR - Element ID: {e_id}: Unable to validate element location; connected nodes contain corrupted coordinates.", flag
             else:
                 return
         # Sprawdzamy czy kąt jest odpowiedni:
@@ -14156,39 +14167,39 @@ class MeshCanvas(FigureCanvas):
         tolerance = 1e-5
         if e_type in vertical_elements:
             if not math.isclose(math.cos(theta), 0.0, abs_tol = tolerance):
-                self.drawn_elementOBJ[e_id]["angle_error_highlight"], self.drawn_elementOBJ[e_id]["angle_error_text"] = self.draw_element_highlight(e_id, edge_color = 'red', marker_shape = 'o', marker_size = 6, highlight_text = "Unsuported angle", font_size = 10, font_color = 'red')
+                self.drawn_elementOBJ[e_id]["angle_error_highlight"], self.drawn_elementOBJ[e_id]["angle_error_text"] = self.draw_element_highlight(e_id, edge_color = 'red', marker_shape = 'o', marker_size = 6, highlight_text = "Unsupported angle", font_size = 10, font_color = 'red')
                 if log:
-                    self.mesh_drawing_ERROR_log.append(f"Element ID: {e_id} , type: {e_type} ---- {vertical_elements} elements in Parallel_Beam_Approach must be positioned vertically")
+                    self.mesh_drawing_ERROR_log.append(f"Element ID: {e_id}, type: {e_type} — {vertical_elements} elements in Parallel_Beam_Approach must be positioned vertically.")
                 if MessageBox:
                     QMessageBox.warning(self,
-                                        f"Element ID: {e_id} unproper angle, type: {e_type}",
-                                        f"{vertical_elements} elements in Parallel_Beam_Approach must be positioned vertically")
+                                        f"Element ID: {e_id} - improper angle, type: {e_type}",
+                                        f"{vertical_elements} elements in Parallel_Beam_Approach must be positioned vertically.")
                 if return_flag:
                     flag = False
-                    text = f"ERROR - element ID: {e_id} , type: {e_type} ---- {vertical_elements} elements in Parallel_Beam_Approach must be positioned vertically"
+                    text = f"ERROR - Element ID: {e_id}, type: {e_type} — {vertical_elements} elements in Parallel_Beam_Approach must be positioned vertically."
                     return text, flag
                 return 
         elif e_type in horizontal_elements:
             if not math.isclose(math.sin(theta), 0.0, abs_tol = tolerance):
-                self.drawn_elementOBJ[e_id]["angle_error_highlight"], self.drawn_elementOBJ[e_id]["angle_error_text"] = self.draw_element_highlight(e_id, edge_color = 'red', marker_shape = 'o', marker_size = 6, highlight_text = "Unsuported angle", font_size = 10, font_color = 'red')
+                self.drawn_elementOBJ[e_id]["angle_error_highlight"], self.drawn_elementOBJ[e_id]["angle_error_text"] = self.draw_element_highlight(e_id, edge_color = 'red', marker_shape = 'o', marker_size = 6, highlight_text = "Unsupported angle", font_size = 10, font_color = 'red')
                 if log:
-                    self.mesh_drawing_ERROR_log.append(f"Element ID: {e_id} , type: {e_type} ---- {horizontal_elements} elements in Parallel_Beam_Approach must be positioned horzontally")
+                    self.mesh_drawing_ERROR_log.append(f"Element ID: {e_id}, type: {e_type} — {horizontal_elements} elements in Parallel_Beam_Approach must be positioned horizontally.")
                 if MessageBox:
                     QMessageBox.warning(self,
-                                        f"Element ID: {e_id} unproper angle, type: {e_type}",
-                                        f"{horizontal_elements} elements in Parallel_Beam_Approach must be positioned horizontally")
+                                        f"Element ID: {e_id} - improper angle, type: {e_type}",
+                                        f"{horizontal_elements} elements in Parallel_Beam_Approach must be positioned horizontally.")
                 if return_flag:
                     flag = False
-                    text = f"ERROR - element ID: {e_id} , type: {e_type} ---- {horizontal_elements} elements in Parallel_Beam_Approach must be positioned horzontally"
+                    text = f"ERROR - Element ID: {e_id}, type: {e_type} — {horizontal_elements} elements in Parallel_Beam_Approach must be positioned horizontally."
                     return text, flag
                 return
         else:
             if log:
-                self.mesh_drawing_ERROR_log.append(f"Element ID: {e_id}: {e_type} in not supported by Parallel_Beam_Approach mesh type")
+                self.mesh_drawing_ERROR_log.append(f"Element ID: {e_id}: '{e_type}' is not supported by the Parallel_Beam_Approach mesh type.")
             if MessageBox:
                 QMessageBox.warning(self,
-                                    f"Element ID: {e_id} Element type: {e_type}",
-                                    f"Elements supported by Parallel_Beam_Approach mesh type:\n"
+                                    f"Element ID: {e_id} - unsupported element type: {e_type}",
+                                    f"Elements supported by the Parallel_Beam_Approach mesh type:\n"
                                     f"{horizontal_elements}, {vertical_elements}")
         if return_flag:
             return "", flag
@@ -14197,7 +14208,7 @@ class MeshCanvas(FigureCanvas):
     def MASTER_validate(self, full_validation = False, float_converter = False, return_flag = False):
         master_flag = True
         master_log = ["=================================================",
-                      "=================== VALIDATING MESH =================",
+                      "================== VALIDATING MESH ==================",
                       "================================================="]
         # walidacja słownika symboli:
         if self.data_type == "symbolic":
@@ -14237,7 +14248,7 @@ class MeshCanvas(FigureCanvas):
 
         
         if master_flag is True:
-            master_log.extend(["", "======= MESH VALIDATION - Passed ======="])
+            master_log.extend(["", "======= MESH VALIDATION - PASSED ======="])
         else:
             master_log.extend(["", "======= MESH VALIDATION - FAILED! ======="])
         # dla wczytywania siatki w load manager
@@ -14246,12 +14257,12 @@ class MeshCanvas(FigureCanvas):
                 return master_flag
             else:
                 loads_dialog = ListReportLog(self, self, title = "FAILED MESH VALIDATION!", 
-                                             label_text = "Loads cannot be assigned to corrupted mesh file.\nValidation log:", 
+                                             label_text = "Loads cannot be assigned to a corrupted mesh file.\nValidation log:", 
                                              display_list = master_log, minimum_width = 500, minimum_height = 600)
                 loads_dialog.exec()
                 return master_flag
         # wywołanie w edytorze siatki
-        dialog = ListReportLog(self, self, title = "Mesh validation", label_text = "validation log:", display_list = master_log, minimum_width = 500, minimum_height = 600)
+        dialog = ListReportLog(self, self, title = "Mesh Validation", label_text = "Validation log:", display_list = master_log, minimum_width = 500, minimum_height = 600)
         dialog.exec()
         return
         
@@ -14260,12 +14271,12 @@ class MeshCanvas(FigureCanvas):
         flag = True
         log = ["========= SYMBOL SUBSTITUTES VALIDATION ========="]
         if self.symbol_substitutes == {}:
-            log.append("symbol substitute dict is empty, no problems occured")
+            log.append("Symbol substitutes dictionary is empty. No problems occurred.")
             return flag, log
         try:
             for sym_type, sym_dict in self.symbol_substitutes.items():
                 if full_validation:
-                    log.append(f"- checking - {sym_type} substitutes:")
+                    log.append(f"- Checking {sym_type} substitutes:")
                 try:
                     for sym, sym_val in sym_dict.items():
                         try:
@@ -14274,15 +14285,15 @@ class MeshCanvas(FigureCanvas):
                                 log.append(f"{sym}: {sym_val}")
                         except Exception:
                             flag = False
-                            log.append(f"ERROR - {sym}: {sym_val} - unconvertable to float")
+                            log.append(f"ERROR - {sym}: {sym_val} — cannot be converted to float.")
                 except Exception:
                     flag = False
-                    log.append(f"Unable to process {sym_type} symbols container: \n found dict: {sym_dict}")
+                    log.append(f"ERROR - Unable to process '{sym_type}' symbols container:\nFound dict: {sym_dict}")
         except Exception as e:
             flag = False
-            log.append(f"Unable to process symbol substitute dict: \n {e}")
+            log.append(f"ERROR - Unable to process symbol substitutes dictionary:\n{e}")
         if flag is True:
-            log.append("=== No problems occured ===")
+            log.append("=== No problems occurred ===")
         else:
             log.append("=== FAILED VALIDATION! ===")
 
@@ -14294,24 +14305,24 @@ class MeshCanvas(FigureCanvas):
                     "poissons_ratio": "poissons_ratio",
                     "density": "density"}
         flag = True
-        log = ["========= USER DEFINED MATERIAL'S VALIDATION ========="]
+        log = ["========= USER-DEFINED MATERIALS VALIDATION ========="]
         self.user_defined_materials_float = {}
         if self.user_defined_materials == {}:
-            log.append("user defined material's dict is empty, no problems occured")
+            log.append("User-defined materials dictionary is empty. No problems occurred.")
             return flag, log
         try:
             for mat_name, mat_dict in self.user_defined_materials.items():
                 if float_converter:
                     self.user_defined_materials_float[mat_name] = {}
                 if full_validation:
-                    log.append(f"- checking - {mat_name} material:")
+                    log.append(f"- Checking {mat_name} material:")
                 try:
                     for mat_prop, prop_val in mat_dict.items():
                         if mat_prop != "name":
                             abs_val, val_flag = self.validate_val(val = prop_val, symbol_key = subs_dict[mat_prop])
                             if not val_flag:
                                 flag = False
-                                log.append(f"ERROR - material: {mat_name}, property: {mat_prop}: {prop_val} failed float convertion")
+                                log.append(f"ERROR - Material '{mat_name}', property '{mat_prop}': {prop_val} — failed float conversion.")
                             else:
                                 if full_validation:
                                     log.append(f"{mat_prop}: {prop_val} = {abs_val}")
@@ -14321,25 +14332,25 @@ class MeshCanvas(FigureCanvas):
                                     else:
                                         self.user_defined_materials_float[mat_name][mat_prop] = prop_val
                     if "name" not in mat_dict:
-                        log.append(f"NOTE - material '{mat_name}' is missing 'name' property")
+                        log.append(f"NOTE - Material '{mat_name}' is missing the 'name' property.")
                     if "youngs_modulus" not in mat_dict:
                         flag = False
-                        log.append(f"ERROR - material '{mat_name}' is missing 'youngs_modulus' property")
+                        log.append(f"ERROR - Material '{mat_name}' is missing the 'youngs_modulus' property.")
                     if "poissons_ratio" not in mat_dict:
                         flag = False
-                        log.append(f"ERROR - material '{mat_name}' is missing 'poissons_ratio' property")
+                        log.append(f"ERROR - Material '{mat_name}' is missing the 'poissons_ratio' property.")
                     if "density" not in mat_dict:
                         flag = False
-                        log.append(f"ERROR - material '{mat_name}' is missing 'density' property")
+                        log.append(f"ERROR - Material '{mat_name}' is missing the 'density' property.")
                 except Exception:
                     flag = False
-                    log.append(f"Unable to process {mat_name}: \n found dict: {mat_dict}")
+                    log.append(f"ERROR - Unable to process material '{mat_name}':\nFound dict: {mat_dict}")
         except Exception as e:
             flag = False
-            log.append(f"Unable to process user material dict: \n {e}")
+            log.append(f"ERROR - Unable to process user materials dictionary:\n{e}")
 
         if flag is True:
-            log.append("=== No problems occured ===")
+            log.append("=== No problems occurred ===")
         else:
             log.append("=== FAILED VALIDATION! ===")
         
@@ -14365,11 +14376,11 @@ class MeshCanvas(FigureCanvas):
                 'u_channel',
                 'direct_values'}
         flag = True
-        log = ["========= CROSS SECTIONS VALIDATION ========="]
+        log = ["========= CROSS-SECTIONS VALIDATION ========="]
         self.cross_sections_float = {}
         if self.cross_sections == {}:
             flag = False
-            log.append("ERROR - cross sections dict is empty")
+            log.append("ERROR - Cross-sections dictionary is empty.")
             return flag, log
         try:
             skip = False
@@ -14377,7 +14388,7 @@ class MeshCanvas(FigureCanvas):
                 if float_converter:
                     self.cross_sections_float[section_name] = copy.deepcopy(self.cross_sections[section_name])
                 if full_validation:
-                    log.append(f"- checking - {section_name} cross section:")
+                    log.append(f"- Checking {section_name} cross-section:")
                 if skip:
                     continue
                 try:
@@ -14393,10 +14404,10 @@ class MeshCanvas(FigureCanvas):
                         elif sec_prop == "shape_type":
                             if prop_dict not in shapes:
                                 flag = False
-                                log.append(f"ERROR - cross section {section_name}, shape: {prop_dict} is not supported \n available shapes: {shapes}")
+                                log.append(f"ERROR - Cross-section '{section_name}', shape '{prop_dict}' is not supported.\nAvailable shapes: {shapes}")
                             else:
                                 if full_validation:
-                                    log.append(f"shape: {prop_dict} - supported")
+                                    log.append(f"Shape: {prop_dict} — supported.")
                             continue
                         elif sec_prop == "shape_parameters":
                             try:
@@ -14405,15 +14416,15 @@ class MeshCanvas(FigureCanvas):
                                     abs_val, val_flag = self.validate_val(val = dimen_val, symbol_key = sym_key)
                                     if not val_flag:
                                         flag = False
-                                        log.append(f"ERROR {section_name} - {sec_prop} - {dimen}: {dimen_val}\n float convertion error")
+                                        log.append(f"ERROR - {section_name} - {sec_prop} - {dimen}: {dimen_val} — float conversion error.")
                                     else:
                                         if full_validation:
-                                            log.append(f"shape parameter: {dimen}: {dimen_val} = {abs_val}")
+                                            log.append(f"Shape parameter: {dimen}: {dimen_val} = {abs_val}")
                                         if float_converter:
                                             self.cross_sections_float[section_name][sec_prop][dimen] = abs_val
                             except Exception:
                                 flag = False
-                                log.append(f"ERROR - Unable to process {section_name} - {sec_prop}")
+                                log.append(f"ERROR - Unable to process {section_name} - {sec_prop}.")
                             continue
                         elif sec_prop == "properties":
                                 try:
@@ -14421,19 +14432,19 @@ class MeshCanvas(FigureCanvas):
                                         abs_val, val_flag = self.validate_val(val = prop_val, symbol_key = subs_dict[prop])
                                         if not val_flag:
                                             flag = False
-                                            log.append(f"ERROR {section_name} - {sec_prop} - {prop}: {prop_val}\n float convertion error")
+                                            log.append(f"ERROR - {section_name} - {sec_prop} - {prop}: {prop_val} — float conversion error.")
                                         else:
                                             if full_validation:
-                                                log.append(f"property: {prop}: {prop_val} = {abs_val}")
+                                                log.append(f"Property: {prop}: {prop_val} = {abs_val}")
                                             if float_converter:
                                                 self.cross_sections_float[section_name][sec_prop][prop] = abs_val
                                 except Exception:
                                     flag = False
-                                    log.append(f"ERROR - Unable to process section: {section_name} - {sec_prop}")
+                                    log.append(f"ERROR - Unable to process section '{section_name}' - {sec_prop}.")
                                 continue 
                 except Exception:
                     flag = False
-                    log.append(f"Unable to process {sec_prop}: \n found dict: {prop_dict}")
+                    log.append(f"ERROR - Unable to process '{sec_prop}':\nFound dict: {prop_dict}")
                 if float_converter:
                     try:
                         if self.data_type == "symbolic":
@@ -14442,13 +14453,13 @@ class MeshCanvas(FigureCanvas):
                                 params_copy = copy.deepcopy(self.cross_sections_float[section_name]["properties"])
                                 self.cross_sections_float[section_name]["shape_parameters"] = params_copy
                     except Exception as e:
-                        print(f"failed to alter cross section dict {section_name}:\n{e}")
+                        print(f"Failed to alter cross-section dict '{section_name}':\n{e}")
         except Exception as e:
             flag = False
-            log.append(f"Unable to process cross sections dict: \n {e}")
+            log.append(f"ERROR - Unable to process cross-sections dictionary:\n{e}")
 
         if flag is True:
-            log.append("=== No problems occured ===")
+            log.append("=== No problems occurred ===")
         else:
             log.append("=== FAILED VALIDATION! ===")
         
@@ -14484,7 +14495,7 @@ class MeshCanvas(FigureCanvas):
         }
         if self.elements == {}:
             flag = False
-            log.append("WARNING - MESH DOES NOT CONTAIN ELEMENTS")
+            log.append("WARNING - MESH DOES NOT CONTAIN ANY ELEMENTS.")
             return flag, log
         # tworzenie słownika połączonych węzłów:
         try:
@@ -14492,38 +14503,38 @@ class MeshCanvas(FigureCanvas):
                 self.connected_nodes[e_id] = {e_dict["node_1_id"], e_dict["node_2_id"]}
         except Exception as e:
             flag = False
-            log.append(f"ERROR - unable to process node connections, error log: \n {e}")
+            log.append(f"ERROR - Unable to process node connections.\nError log: {e}")
         try:
             for e_id, e_dict in self.elements.items():
                 if float_converter:
                     self.elements_float[e_id] = copy.deepcopy(self.elements[e_id])
                 if full_validation:
-                    log.append(f"- checking - element ID {e_id}:")
+                    log.append(f"- Checking Element ID: {e_id}:")
                 element_type = self.map_element_type(e_id, MessageBox = False, log = False)
                 if element_type == "unknown_element":
                     flag = False
-                    log.append(f"ERROR - element ID {e_id}, invalid element type: {e_dict["type"]}")
+                    log.append(f"ERROR - Element ID: {e_id} — invalid element type: {e_dict["type"]}.")
                 else:
                     if full_validation:
-                        log.append(f"mapped element type: {element_type}")
+                        log.append(f"Mapped element type: {element_type}")
                 if element_type not in available_elements[self.MainWindow.mesh_element_layout_type]:
                     flag = False
-                    log.append(f"ERROR element type {e_dict["type"]} is not supported by {self.MainWindow.mesh_element_layout_type} mesh layout")
+                    log.append(f"ERROR - Element type '{e_dict["type"]}' is not supported by the '{self.MainWindow.mesh_element_layout_type}' mesh layout.")
                 # walidacja id węzłów:
                 try:
                     local_connections = {e_dict["node_1_id"], e_dict["node_2_id"]}
                     if full_validation:
-                        log.append(f"checking node connections: {local_connections}")
+                        log.append(f"Checking node connections: {local_connections}")
                     for c_id, e_connections in self.connected_nodes.items():
                         if e_connections == local_connections and c_id != e_id:
                             flag = False
-                            log.append(f"ERROR - Overlaping elements:\n e_ID: {e_id} connecting {self.connected_nodes[e_id]} nodes \n e_ID: {c_id} connecting {self.connected_nodes[c_id]} nodes ")
+                            log.append(f"ERROR - Overlapping elements:\nElement ID: {e_id} connecting nodes {self.connected_nodes[e_id]}\nElement ID: {c_id} connecting nodes {self.connected_nodes[c_id]}")
                     if e_dict["node_1_id"] not in self.nodes.keys():
                         flag = False
-                        log.append(f"ERROR - element ID {e_id} node_1_ID ({e_dict["node_1_id"]}) does not exist")
+                        log.append(f"ERROR - Element ID: {e_id} — node_1_id ({e_dict["node_1_id"]}) does not exist.")
                     if e_dict["node_2_id"] not in self.nodes.keys():
                         flag = False
-                        log.append(f"ERROR - element ID {e_id} node_2_ID ({e_dict["node_2_id"]}) does not exist")
+                        log.append(f"ERROR - Element ID: {e_id} — node_2_id ({e_dict["node_2_id"]}) does not exist.")
                     try:
                         n_1_id = int(e_dict["node_1_id"])
                         n_2_id = int(e_dict["node_2_id"])
@@ -14534,41 +14545,41 @@ class MeshCanvas(FigureCanvas):
                             self.elements_float[e_id]["node_2_id"] = n_2_id
                     except Exception:
                         flag = False
-                        log.append(f"ERROR element ID {e_id} node IDs are not stored as integer values")
+                        log.append(f"ERROR - Element ID: {e_id} — node IDs are not stored as integer values.")
                 except Exception:
                     flag = False
-                    log.append(f"ERROR - unable to process node connections for element ID {e_id}")
+                    log.append(f"ERROR - Unable to process node connections for Element ID: {e_id}.")
                 # Sprawdzenie materiału:
                 try:
                     if e_dict["material"] not in (self.system_materials | self.user_defined_materials):
                         flag = False
-                        log.append(f"ERROR - element ID {e_id} material '{e_dict["material"]}' not present in materials library")
+                        log.append(f"ERROR - Element ID: {e_id} — material '{e_dict["material"]}' is not present in the materials library.")
                     elif full_validation:
-                        log.append(f"material: {e_dict["material"]}")
+                        log.append(f"Material: {e_dict["material"]}")
                 except Exception:
                     flag = False
-                    log.append(f"ERROR - couldnt find material for element ID {e_id}")
+                    log.append(f"ERROR - Could not find material for Element ID: {e_id}.")
                 # Sprawdzenie czy przekrój istnieje
                 try:
                     if e_dict["type"] not in ("Spring", "Spring_2D"):
                         if full_validation:
-                            log.append(f"checking cross section: {e_dict["section_id"]}")
+                            log.append(f"Checking cross-section: {e_dict["section_id"]}")
                         if e_dict["section_id"] not in self.cross_sections:
                             flag = False
-                            log.append(f"ERROR - element ID {e_id} cross section {e_dict["section_id"]} is not defined")
+                            log.append(f"ERROR - Element ID: {e_id} — cross-section '{e_dict["section_id"]}' is not defined.")
                     elif e_dict["type"] in ("Spring", "Spring_2D"):
                         abs_val, val_flag = self.validate_val(e_dict["stiffness"], "stiffness")
                         if not val_flag:
                             flag = False
-                            log.append(f"ERROR - element ID {e_id} striffness {e_dict["stiffness"]} is anconvertable to float")
+                            log.append(f"ERROR - Element ID: {e_id} — stiffness '{e_dict["stiffness"]}' cannot be converted to float.")
                         else:
                             if full_validation:
-                                log.append(f"striffness {e_dict["stiffness"]} absolute val: {abs_val}")
+                                log.append(f"Stiffness: {e_dict["stiffness"]}, absolute value: {abs_val}")
                             if float_converter:
                                 self.elements_float[e_id]["stiffness"] = abs_val
                 except Exception:
                     flag = False
-                    log.append(f"ERROR - couldnt verify cross section/stiffness for element ID {e_id}")
+                    log.append(f"ERROR - Could not verify cross-section/stiffness for Element ID: {e_id}.")
                 # Sprawdzenie wektora:
                 if self.MainWindow.mesh_element_layout_type == "Parallel_Beam_Approach":
                     text, ret_flag = self.check_element_positioning(e_id, MessageBox = False, log = False, return_flag = True)
@@ -14576,13 +14587,13 @@ class MeshCanvas(FigureCanvas):
                         flag = False
                         log.append(f"{text}")
                     elif full_validation:
-                        log.append(f"checking Parallel_Beam_Approach positioning")
+                        log.append("Checking Parallel_Beam_Approach positioning...")
         except Exception as e:
             flag = False
-            log.append(f"Unable to process elements dict: \n {e}")
+            log.append(f"ERROR - Unable to process elements dictionary:\n{e}")
 
         if flag is True:
-            log.append("=== No problems occured ===")
+            log.append("=== No problems occurred ===")
         else:
             log.append("=== FAILED VALIDATION! ===")
         
@@ -14595,49 +14606,49 @@ class MeshCanvas(FigureCanvas):
         self.nodes_float = {}
         if self.nodes == {}:
             flag = False
-            log.append("WARNING - MESH DOES NOT CONTAIN NODES")
+            log.append("WARNING - MESH DOES NOT CONTAIN ANY NODES.")
             return flag, log
         if hasattr(self, "connected_nodes") and self.connected_nodes is not None:
             check_connection = True
         else:
             check_connection = False
             flag = False
-            log.append(f"Unable to validate node connections")
+            log.append("ERROR - Unable to validate node connections.")
         try:
             for n_id, n_dict in self.nodes.items():
                 if float_converter:
                     self.nodes_float[n_id] = copy.deepcopy(self.nodes[n_id])
                 if full_validation:
-                    log.append(f"- checking - node ID {n_id}:")
+                    log.append(f"- Checking Node ID: {n_id}:")
                 try:
                     mapped_constraint = self.map_node_constraints(n_id, MessageBox = False, log = False)
                     if mapped_constraint == "unknown_support":
                         flag = False
-                        log.append(f"ERROR - invalid constraint for node ID {n_id}:\n {n_dict["constraint"]} -- couldnt mapp support")
+                        log.append(f"ERROR - Invalid constraint for Node ID: {n_id}:\n{n_dict["constraint"]} — could not map support type.")
                     else:
                         if full_validation:
-                            log.append(f"constraint: {n_dict["constraint"]}, mapped support: {mapped_constraint}")
+                            log.append(f"Constraint: {n_dict["constraint"]}, mapped support: {mapped_constraint}")
                 except Exception:
                     flag = False
-                    log.append(f"Unable to process node ID {n_id}: \n found dict: {n_dict}")
+                    log.append(f"ERROR - Unable to process Node ID: {n_id}:\nFound dict: {n_dict}")
                 try:
                     for cord, cord_val in n_dict["coordinates"].items():
                         abs_val, val_flag = self.validate_val(cord_val, "length")
                         if not val_flag:
                             flag = False
-                            log.append(f"ERROR - node ID {n_id} coordinate {cord} = {cord_val} - failed float convertion")
+                            log.append(f"ERROR - Node ID: {n_id} — coordinate {cord} = {cord_val} failed float conversion.")
                         else:
                             if full_validation:
-                                log.append(f"coordinate {cord}: val: {cord_val}, absolute value: {abs_val}")
+                                log.append(f"Coordinate {cord}: {cord_val}, absolute value: {abs_val}")
                             if float_converter:
                                 self.nodes_float[n_id]["coordinates"][cord] = abs_val
                 except Exception:
                     flag = False
-                    log.append(f"Unable to process node ID {n_id}: \n found dict: {n_dict}")
+                    log.append(f"ERROR - Unable to process Node ID: {n_id}:\nFound dict: {n_dict}")
 
                 # Sprawdzenie czy węzły nie nachodzą na siebie:
                 if full_validation:
-                    log.append("Checking node overlapping")
+                    log.append("Checking for overlapping nodes...")
                 n_coords = {"X": self.validate_val(n_dict["coordinates"]["X"], "length", True),
                             "Z": self.validate_val(n_dict["coordinates"]["Z"], "length", True)}
                 for node_id, node_dict in self.nodes.items():
@@ -14649,22 +14660,22 @@ class MeshCanvas(FigureCanvas):
                 # Sprawdzenie czy węzeł ma przypisany element:
                 if check_connection:
                     if full_validation:
-                        log.append("Checking connections to elements")
+                        log.append("Checking connections to elements...")
                     con_flag = False
                     for e_id, el_nodes in self.connected_nodes.items():
                         if n_id in el_nodes:
                             con_flag = True
                             if full_validation:
-                                log.append(f" - connected to element ID {e_id}")
+                                log.append(f" - Connected to Element ID: {e_id}")
                     if not con_flag:
                         flag = False
-                        log.append(f"ERROR - node ID {n_id} is not connected to element")
+                        log.append(f"ERROR - Node ID: {n_id} is not connected to any element.")
         except Exception as e:
             flag = False
-            log.append(f"Unable to process nodes dict: \n {e}")
+            log.append(f"ERROR - Unable to process nodes dictionary:\n{e}")
 
         if flag is True:
-            log.append("=== No problems occured ===")
+            log.append("=== No problems occurred ===")
         else:
             log.append("=== FAILED VALIDATION! ===")
         
