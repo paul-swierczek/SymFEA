@@ -71,6 +71,7 @@ class ManageSymbols(QDialog):
         main_lt.addLayout(bottom_lt)
 
         # komponowanie layoutów głównych
+        self.subs_list = QListWidget() # wpierdalam tutaj bo kontrola statusu guzików w compose_left_lt się do trgo odnosi
         self.compose_left_lt()
         self.compose_right_lt()
         self.compose_midd_lt() # na końcu bo midd_lt zależy od widżetu listy
@@ -130,11 +131,15 @@ class ManageSymbols(QDialog):
         def _alter_val_label():
             self.current_sym = self.symbol_box.currentText()
             if self.current_sym:
+                self.current_type = self.type_box.currentText()
                 self.current_sym = self.symbol_box.currentText()
+                self.subs_list.clearSelection()
+                self.subs_list.setCurrentRow(-1)
                 val_label.setText(f"{self.substituted_dict[self.type_box.currentText()][self.symbol_box.currentText()]}")
 
         def _refres_and_assign_type():
             self.current_type = self.type_box.currentText()
+            self.current_sym = self.symbol_box.currentText()
             self.subs_list.clearSelection()
             self.subs_list.setCurrentRow(-1)
             self.compose_left_lt(alter_list)
@@ -144,10 +149,10 @@ class ManageSymbols(QDialog):
         if not self.current_type:
             self.current_type = self.type_box.currentText()
 
-        self.symbol_box.currentTextChanged.connect(_alter_val_label)
-        self.symbol_box.currentTextChanged.connect(self.manage_move_btn_status)
-        self.type_box.currentTextChanged.connect(_refres_and_assign_type)
-        self.type_box.currentTextChanged.connect(self.manage_move_btn_status)
+        self.symbol_box.textActivated.connect(_alter_val_label)
+        self.symbol_box.textActivated.connect(self.manage_move_btn_status)
+        self.type_box.textActivated.connect(_refres_and_assign_type)
+        self.type_box.textActivated.connect(self.manage_move_btn_status)
 
     def extract_syms(self, sym_contener: list | dict) -> list | dict:
         """
@@ -192,7 +197,6 @@ class ManageSymbols(QDialog):
 
         self.right_lt.addWidget(DialogTools.create_separator())
 
-        self.subs_list = QListWidget()
         self.refill_list(self.extract_syms(self.keept_syms_dict))
 
         self.right_lt.addStretch()
