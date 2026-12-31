@@ -2665,6 +2665,7 @@ class ElementLoadManager(QDialog):
         self.FuncCanvas.setMinimumWidth(400) # Ustawienie minimalnej szerokości, 400 pikseli wynika z testów
         self.FuncCanvas.setMinimumHeight(200)
         self.FuncCanvas.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding) # (rozszerzaj się, rozszerzaj się)
+        self.FuncCanvas.axes.axis("off")
         self.center_lt.addWidget(self.FuncCanvas)
         t1 = time.perf_counter()
 
@@ -2749,7 +2750,7 @@ class ElementLoadManager(QDialog):
         generate_latex_func_btn.clicked.connect(self.generate_LaTeX_formula)
 
         # generowanie reszty:
-        self.build_intencityGUI()
+        self.build_intensityGUI()
         self.build_distributionGUI()
 
         t2 = time.perf_counter()
@@ -2825,8 +2826,8 @@ class ElementLoadManager(QDialog):
         self.LoadsCanvas.axes.margins(float(self.Canvas_MarginBox.currentText()))
         self.LoadsCanvas.axes.autoscale_view()
         self.LoadsCanvas.axes.grid(linestyle = self.Grid_linestyleBox.currentText(), alpha = float(self.Grid_transparencyBox.currentText()), color = self.Grid_colorBox.currentText())
-        self.LoadsCanvas.axes.set_xlabel(r"$\xi$", fontsize = self.text_sizeCanvas + 4)
-        self.LoadsCanvas.axes.set_ylabel(rf"$q_{{{self.dict_id}}}(\xi)$", fontsize = self.text_sizeCanvas + 4)
+        self.LoadsCanvas.axes.set_xlabel(r"$\xi_e$", fontsize = self.text_sizeCanvas + 4)
+        self.LoadsCanvas.axes.set_ylabel(rf"$q_{{{self.dict_id}}}(\xi_e)$", fontsize = self.text_sizeCanvas + 4)
         self.LoadsCanvas.figure.subplots_adjust(left=0.14, right=0.96, top=0.94, bottom=0.14)
 
         # Ustawienia płótna wyłącznie pod wyświetlanie równania:
@@ -2906,7 +2907,7 @@ class ElementLoadManager(QDialog):
                 display_func = wrap_latex_plus_minus(latex_cleaned = display_func, max_len = 100)
             clean_latex = (
                             rf"$\begin{{gathered}}"
-                            rf"Q_B = {sympy_base}, \quad Q_{{\xi}} = {sympy_ax} \cdot Q_B, \quad Q_{{\eta}} = {sympy_norm} \cdot Q_B \\"
+                            rf"Q_B = {sympy_base}, \quad Q_{{\xi}} = \left({sympy_ax}\right) \cdot Q_B, \quad Q_{{\eta}} = \left({sympy_norm}\right) \cdot Q_B \\"
                             rf"q_{{{self.dict_id}}}(\xi) = {display_func}"
                             rf"\end{{gathered}}$"
                         )
@@ -3175,13 +3176,13 @@ class ElementLoadManager(QDialog):
                     del item
         if intense_only:
             clear_layout(self.Intense_lt)
-            self.build_intencityGUI()
+            self.build_intensityGUI()
         elif distribution_only:
             clear_layout(self.distribution_lt)
             self.build_distributionGUI()
         else:
             clear_layout(self.Main_params_lt)
-            self.build_intencityGUI()
+            self.build_intensityGUI()
             self.build_distributionGUI()
         return
 
@@ -3208,7 +3209,7 @@ class ElementLoadManager(QDialog):
         return local_widget
 
     # Funkcja tworząca gui Intensity/DIrection
-    def build_intencityGUI(self):
+    def build_intensityGUI(self):
         self.Intense_lt = QVBoxLayout()
         Intense_label = QLabel("Distribution base intensity (Q):")
         Intense_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -3291,7 +3292,7 @@ class ElementLoadManager(QDialog):
         # wypełnianie
         if self.dialog_mode == "edit" and self.Direction_type_box.currentText() == self.LoadsCore.element_loads[self.dict_id]["intensity_settings"]["d_type"]:
             try:
-                self.fill_intencity_GUI()
+                self.fill_intensity_GUI()
             except Exception as e:
                 QMessageBox.warning(self, "Error", f"An error occured while reading load distribution data:\n{e}")
 
@@ -3312,8 +3313,8 @@ class ElementLoadManager(QDialog):
         else:
             return
     
-    # Funkcja wypełniająca intencity:
-    def fill_intencity_GUI(self):
+    # Funkcja wypełniająca intensity:
+    def fill_intensity_GUI(self):
         def validate_widgets():
             base_flag = True
             base_intensity, flag = self.validate_widget_val(widget = self.Base_intensity_line, sym_key = "distributed_load", flag = True, return_val = True, raw_val = True)
@@ -3982,7 +3983,7 @@ class RegionLoadManager(QDialog):
             label = QLabel("Defines a closed region by points and\napplies a continuous load to all enclosed elements.")
             label.setAlignment(Qt.AlignmentFlag.AlignCenter)
             self.method_lt.addWidget(label)
-            self.LoadIntensityLine = self.make_param_widget(self.method_lt, QLineEdit(), "Continuous load intencity: ", 10, 
+            self.LoadIntensityLine = self.make_param_widget(self.method_lt, QLineEdit(), "Continuous load intensity: ", 10, 
                                                             current_text = lambda: self.current_intensity_line)
             
             self.directionBox = self.make_param_widget(self.method_lt, QComboBox(), "Load vector: ", font_size = 10, 
@@ -3998,10 +3999,10 @@ class RegionLoadManager(QDialog):
                 self.Refresh_GUI(upper = True, down = True)
 
             def more_info():
-                QMessageBox.information(self, "Force Factor",
-                                        "Multiplier applied to the force when acting horizontally (90° to normal).\n"
-                                        "For intermediate angles, the effective factor is interpolated between\n" 
-                                        "1.0 (normal) and this value using the selected distribution (linear or cosinusoidal).")
+                QMessageBox.information(self, "Force Factor (intended for frame elements)",
+                                        "Multiplier applied to the force when acting horizontally (90° to the normal).\n"
+                                        "For intermediate angles, the effective factor is interpolated between\n"
+                                        "1.0 (normal) and this value using the selected distribution (linear, hyperbolic, or cosinusoidal).")
 
             def add_projectionGUI():
                 print(self.projection_factor)
@@ -7159,7 +7160,7 @@ class CanvasOptionsDialog(QDialog):
         H_layout = QHBoxLayout()
         self.main_layout.addLayout(H_layout)
         apply_btn = QPushButton("Apply changes")
-        close_save_btn = QPushButton("Save an exit")
+        close_save_btn = QPushButton("Save and exit")
         refresh_canvas_btn = QPushButton("Refresh canvas")
         reset_to_default_btn = QPushButton("Restore to Default")
         H_layout.addWidget(apply_btn)
@@ -7217,7 +7218,7 @@ class CanvasOptionsDialog(QDialog):
             if widget: widget.deleteLater()
         self.margin_F = {'label' : QLabel("Canvas margins:"), 'val' : QLineEdit(str(self.canvas.canvas_settings_dict.get("margins", 0.2)))}
         self.alpha_F = {'label' : QLabel("Grid transparency:"), 'val' : QLineEdit(str(self.canvas.canvas_settings_dict.get("grid_alpha", 0.5)))}
-        self.thinn_F = {'label' : QLabel(f"{self.linewidth_prefix}Thinn line thickness:"), 'val' : QLineEdit(str(self.canvas.canvas_settings_dict.get("thinn_line", 0.75)))}
+        self.thinn_F = {'label' : QLabel(f"{self.linewidth_prefix}Thin line thickness:"), 'val' : QLineEdit(str(self.canvas.canvas_settings_dict.get("thinn_line", 0.75)))}
         self.thicc_F = {'label' : QLabel(f"{self.linewidth_prefix}Thick line thickness:"), 'val' : QLineEdit(str(self.canvas.canvas_settings_dict.get("thicc_line", 1.5)))}
         self.selection_marker_size = {'label' : QLabel("Selection marker size:"), 'val' : QLineEdit(str(self.canvas.selection_size))}
         self.Form_layout_2.addRow(self.margin_F['label'], self.margin_F['val'])
@@ -7310,7 +7311,7 @@ class CanvasOptionsDialog(QDialog):
         self.Load_thicc = self.make_combobox_lt(left_lt, "Load mesh - thick line thickness: ", 
                                                     ["0.25", "0.5", "0.75", "1", "1.25", "1.5", "1.75", "2", "3", "4", "5"],
                                                     current_item = str(self.LoadsCore.LoadsVisaul_dict["thicc_line"]))
-        self.Load_thinn = self.make_combobox_lt(left_lt, "Load mesh - thinn line thickness: ", 
+        self.Load_thinn = self.make_combobox_lt(left_lt, "Load mesh - Thin line thickness: ", 
                                                     ["0.25", "0.5", "0.75", "1", "1.25", "1.5", "1.75", "2"],
                                                     current_item = str(self.LoadsCore.LoadsVisaul_dict["thinn_line"]))
         self.Load_linestyle = self.make_combobox_lt(left_lt, "Load mesh - linestyle: ", 
